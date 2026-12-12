@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>검도 반응속도 측정기</title>
+<meta name="claude:search" content="검도 타격대 옆에 두고 쓰는 반응속도 측정기. 화면이 초록에서 빨강으로 바뀌며 삐 소리가 나면 타격대를 치고, 마이크로 타격음을 들어 반응 시간을 초 단위로 크게 보여 줍니다. 혼자 하는 기본 모드와 이름을 입력해 차례로 치고 순위를 매기는 단체 모드가 있습니다.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#101a3a">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&family=Red+Hat+Display:wght@800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#101a3a;--panel:#18244d;--line:#2b3a6e;--ink:#f3f1ea;--mute:#a9b1cf;--acc:#e8452c;--ok:#4fc1c6;--warn:#f7e463;--green:#1f9d55;--red:#e0262b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:19px/1.5 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:12px;min-height:52px;padding:8px 16px;cursor:pointer;font-weight:600}
+button:focus-visible,input:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
+input[type=number],input[type=text]{font:inherit;font-size:20px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+input[type=number]{width:4.5em;text-align:center}
+.num{font-family:"Red Hat Display",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main id="setV" hidden>
+<style>
+#setV{max-width:720px;margin:0 auto;padding:16px 16px 120px}
+h1{font-size:28px;line-height:1.2;margin:8px 0 16px}
+h2{font-size:22px;margin:0 0 10px}
+.card{background:var(--panel);border-radius:18px;padding:18px;margin-bottom:14px}
+.note{font-size:16px;color:var(--mute);margin:0 0 10px}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.modes button{min-height:96px;font-size:26px;font-weight:700;border-width:2px;display:grid;place-items:center;line-height:1.2}
+.modes button small{display:block;font-size:15px;font-weight:600;color:var(--mute)}
+.modes button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.modes button[aria-pressed=true] small{color:#4a5478}
+.line{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}
+.step{display:flex;align-items:center;gap:6px}
+.step button{width:52px;padding:0;font-size:26px}
+#names{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:12px}
+#names label{display:grid;gap:2px;font-size:14px;color:var(--mute)}
+#names input{width:100%}
+</style>
+<h1>검도 반응속도 측정기 · 설정</h1>
+
+<style>
+#perm{background:var(--warn);color:#101a3a;border-radius:18px;padding:16px;margin-bottom:14px;text-align:center}
+#perm p{margin:0 0 10px;font-weight:700;font-size:21px}
+#permBtn{width:100%;min-height:64px;font-size:22px;font-weight:700;background:#101a3a;color:var(--warn);border:0}
+#permHelp{display:none;text-align:left;font-size:16px;margin-top:10px}
+</style>
+<div id="perm">
+  <p id="permMsg">먼저 마이크를 켜 주세요</p>
+  <button id="permBtn">마이크 켜기</button>
+  <div id="permHelp">마이크가 차단되어 있어요. 직접 허용으로 바꾼 뒤 새로고침하세요.<br>
+  · 안드로이드 크롬: 주소창 왼쪽 아이콘 → 권한 → 마이크 → 허용<br>
+  · 아이폰 사파리: 주소창 '가가' → 웹 사이트 설정 → 마이크 → 허용</div>
+</div>
+
+<section class="card">
+  <h2>1. 측정 방식</h2>
+  <div class="modes">
+    <button id="mSolo" data-m="solo">기본<small>혼자 연속 측정</small></button>
+    <button id="mGroup" data-m="group">단체<small>이름 · 순위</small></button>
+  </div>
+  <div id="soloBox">
+    <div class="line"><span>측정 횟수</span><span><input type="number" id="nTr" min="1" max="100"> 회</span></div>
+  </div>
+  <div id="groupBox">
+    <div class="line"><span>인원 수</span><span class="step"><button id="nMinus" aria-label="한 명 줄이기">−</button><input type="number" id="gN" min="2" max="30"><button id="nPlus" aria-label="한 명 늘리기">+</button></span></div>
+    <div class="line"><span>1인당 횟수</span><span><input type="number" id="rounds" min="1" max="50"> 회</span></div>
+    <div class="line"><span>전체</span><span class="num" id="totInfo" style="font-size:22px"></span></div>
+    <div class="line"><span>교대 시간</span><span><input type="number" id="swap" min="1" max="15" step="0.5"> 초</span></div>
+    <p class="note" style="margin-top:12px">적은 순서대로 한 명씩 돌아가며 칩니다. 치기 전에 그 사람 이름이 뜨고, 결과 화면에 다음 사람 이름이 나옵니다. 마지막에 가장 빠른 한 번의 기록으로 순위를 매깁니다.</p>
+    <div id="names"></div>
+  </div>
+</section>
+
+<style>
+.meter{position:relative;height:32px;background:var(--bg);border-radius:8px;overflow:hidden;margin:6px 0 10px}
+.meter .f{position:absolute;inset:0 auto 0 0;width:0;background:var(--ok)}
+.meter .t{position:absolute;top:0;bottom:0;width:4px;background:var(--acc)}
+input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+#tapPad{display:grid;place-items:center;min-height:150px;border:3px dashed var(--line);border-radius:16px;background:var(--bg);font-size:22px;font-weight:700;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#tapPad.on{border-color:var(--warn)}
+</style>
+<section class="card">
+  <h2>2. 소리 확인</h2>
+  <p class="note">타격대를 몇 번 쳐 보세요. 타격음은 빨간 선을 넘고, 주변 소음은 넘지 않게 조절하면 됩니다.</p>
+  <div class="meter"><div class="f" id="mFill"></div><div class="t" id="mTh"></div></div>
+  <div class="line"><span>타격음 기준</span><span class="num" id="thVal"></span></div>
+  <input type="range" id="th" min="0.02" max="0.9" step="0.01" aria-label="타격음 기준">
+  <h2 style="margin-top:20px">측정 시작 기준</h2>
+  <div class="modes">
+    <button id="rBeep">삐 소리<small>가장 정확</small></button>
+    <button id="rRed">빨간 화면<small>삐 소리 못 잡는 기기</small></button>
+  </div>
+  <div id="redBox" style="margin-top:12px">
+    <p class="note">마이크가 소리를 늦게 받는 시간을 재야 합니다. 조용한 곳에서 아래 칸을 손끝으로 또렷하게 <b>5번</b> 톡톡 두드리세요. 기기마다 한 번만 하면 됩니다.</p>
+    <div id="tapPad" role="button" tabindex="0">여기를 톡톡 두드리세요</div>
+    <p class="note" id="tapInfo" style="margin-top:8px"></p>
+  </div>
+  <div id="beepBox">
+  <p class="note" style="margin-top:16px">기기를 바꿨거나 '삐 소리 못 잡음'이 뜨면 눌러 주세요. 조용한 상태에서 5초쯤 걸립니다.</p>
+  <button id="abBtn" style="width:100%;min-height:60px;font-size:21px">삐 소리 자동 맞춤</button>
+  <p class="note" id="abInfo" style="margin-top:8px"></p>
+  </div>
+</section>
+
+<style>
+details{background:var(--panel);border-radius:18px;padding:4px 18px;margin-bottom:14px}
+summary{cursor:pointer;min-height:58px;display:flex;align-items:center;font-weight:700;font-size:21px}
+details[open]{padding-bottom:14px}
+#hist div,#diag div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:8px 0;flex-wrap:wrap;font-size:16px}
+</style>
+<details>
+  <summary>고급 설정</summary>
+  <div class="line"><span>신호 전 대기</span><span><input type="number" id="dMin" step="0.5" min="0.5"> ~ <input type="number" id="dMax" step="0.5" min="1"> 초</span></div>
+  <div class="line"><span>결과 보여 주는 시간</span><span><input type="number" id="rest" min="1" max="10" step="0.5"> 초</span></div>
+  <div class="line"><span>소리 크기</span><input type="range" id="vol" min="0.1" max="1" step="0.05" style="max-width:55%" aria-label="소리 크기"></div>
+  <div class="line"><span>최소 인정 반응</span><span><input type="number" id="minRt" min="0.1" max="0.3" step="0.01"> 초</span></div>
+  <div class="line"><span>잡음 줄이기</span><select id="hpl" style="font:inherit;font-size:19px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px;min-height:52px"><option value="0">끔</option><option value="1">보통 (발구름)</option><option value="2">강 (기합·발구름)</option></select></div>
+  <p class="note">기합 소리가 타격으로 잡히면 '강'으로 바꾸세요. 대신 둔탁한 타격음은 덜 잡힐 수 있으니 타격음 기준을 다시 맞추세요.</p>
+  <p class="note" style="margin-top:14px">삐 소리 인식: 아래 버튼으로 삐 소리를 내서 빨간 선을 넘는지 확인하세요.</p>
+  <div class="meter"><div class="f" id="bFill"></div><div class="t" id="bTh"></div></div>
+  <div class="line"><span>삐 소리 인식 기준 <span class="num" id="bthVal"></span></span><button id="beepBtn">삐 소리 내 보기</button></div>
+  <input type="range" id="bth" min="0.002" max="0.5" step="0.001" aria-label="삐 소리 인식 기준">
+  <p class="note" id="latInfo" style="margin-top:10px"></p>
+</details>
+<details>
+  <summary>측정 진단</summary>
+  <p class="note">최근 측정마다 삐 소리를 마이크로 제대로 잡았는지 보여 줍니다. '못 잡음'이 자주 나오면 고급 설정에서 삐 소리 인식 기준을 낮추세요.</p>
+  <div id="diag"></div>
+</details>
+<details>
+  <summary>지난 기록</summary>
+  <div id="hist"></div>
+</details>
+<section class="card" id="offCard">
+  <h2>오프라인 사용</h2>
+  <p class="note" id="offInfo">오프라인 저장을 준비하는 중…</p>
+  <button id="installBtn" hidden style="width:100%;min-height:60px;font-size:21px">홈 화면에 앱으로 설치</button>
+  <p class="note" id="installTip" style="margin-top:10px">설치 버튼이 안 보이면 크롬 메뉴(⋮)에서 '홈 화면에 추가'나 '앱 설치'를 누르세요.</p>
+</section>
+<p class="note" style="text-align:center">버전 12-12 · 앱 1.0 지원</p>
+
+<style>
+.go-bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%)}
+#goMain{display:block;width:100%;max-width:720px;margin:0 auto;min-height:72px;font-size:26px;font-weight:700;background:var(--green);color:#fff;border:0;border-radius:16px}
+</style>
+<div class="go-bar"><button id="goMain">시작하기</button></div>
+</main>
+
+<style>
+#mainV{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;background:var(--bg);color:#fff;user-select:none;-webkit-user-select:none;transition:background .05s;overflow-y:auto}
+#mainV.wait{background:var(--green)}
+#mainV.go{background:var(--red)}
+#mainV.fs{background:#4a4a4a}
+#mainV.rank{justify-content:flex-start;padding-top:84px}
+.mtop{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:12px;gap:10px}
+.mtop button{background:rgba(0,0,0,.3);border:0;color:#fff;font-size:20px;font-weight:700;min-height:56px;padding:8px 18px}
+#mCnt{font-size:min(11vw,9vh,72px);font-weight:800;line-height:1;margin-left:auto}
+#mBig{font-size:min(31vw,46vh);line-height:.95;font-weight:800;letter-spacing:-.02em}
+#mBig.num{white-space:nowrap}
+#mBig small{font-size:.25em;margin-left:.08em}
+#mBig.txt{font-family:"IBM Plex Sans KR",system-ui,sans-serif;font-size:min(21vw,24vh);font-weight:700;word-break:keep-all;letter-spacing:0;line-height:1.05}
+#mainV.wait #mBig.txt{font-size:min(25vw,30vh);overflow-wrap:anywhere}
+#mSub{font-size:min(7.5vw,6.5vh);font-weight:700;margin-top:.5em;min-height:1.3em;line-height:1.25;word-break:keep-all}
+#mNext{margin-top:.35em;background:var(--warn);color:#101a3a;border-radius:.25em;padding:.08em .4em .12em;font-size:min(17vw,14vh);font-weight:700;line-height:1.1;word-break:keep-all;max-width:100%}
+#mNext small{display:block;font-size:.32em;font-weight:700;line-height:1.3}
+#mHint{position:absolute;bottom:16px;left:0;right:0;font-size:min(5vw,4vh);font-weight:600;opacity:.8}
+#mainV.rank #mHint{position:static;margin:18px 0 8px}
+#mRank{width:100%;max-width:900px;display:grid;gap:8px}
+#mRank h3{font-size:min(12vw,9vh);margin:0 0 8px;line-height:1}
+.rk{display:grid;grid-template-columns:1.2em minmax(0,1fr) auto;align-items:center;gap:.5em;background:rgba(255,255,255,.08);border-radius:14px;padding:.35em .6em;font-size:min(8vw,6vh);font-weight:700;text-align:left}
+.rk b{font-family:"Red Hat Display",sans-serif}
+.rk span{word-break:keep-all;overflow-wrap:anywhere;line-height:1.15}
+.rk small{display:block;font-size:.5em;font-weight:600;opacity:.75;margin-top:.15em}
+.rk.r1{background:var(--warn);color:#101a3a;font-size:min(9vw,7vh)}
+.rk.r2,.rk.r3{background:rgba(255,255,255,.18)}
+#mLeft{display:flex;flex-direction:column;align-items:center;max-width:100%}
+/* 가로 화면: 결과는 왼쪽, 다음 사람 호출은 오른쪽 */
+@media (orientation:landscape){
+#mBig{font-size:min(24vw,52vh)}
+#mBig.txt{font-size:min(14vw,30vh)}
+#mainV.wait #mBig.txt{font-size:min(22vw,44vh)}
+#mSub{font-size:min(4.5vw,8vh)}
+#mHint{font-size:min(2.6vw,5vh)}
+#mCnt{font-size:min(6vw,11vh)}
+#mainV.split{flex-direction:row;padding:0}
+#mainV.split #mLeft{flex:1;height:100%;justify-content:center;padding:0 2vw}
+#mainV.split #mBig{font-size:min(16vw,42vh)}
+#mainV.split #mSub{font-size:min(5vw,10vh)}
+#mainV.split #mNext{flex:1;align-self:stretch;margin:0;border-radius:0;display:flex;flex-direction:column;justify-content:center;font-size:min(13vw,30vh);padding:0 2vw}
+#mainV.split #mNext small{font-size:.3em}
+#mainV.split #mCnt{color:#101a3a}
+#mainV.split #mHint{right:50%}
+#mRank{grid-template-columns:1fr 1fr;max-width:none}
+#mRank h3{grid-column:1/-1;font-size:min(7vw,14vh)}
+.rk{font-size:min(3.8vw,7.5vh)}
+.rk.r1{font-size:min(4.6vw,9vh)}
+#mainV.rank{padding-top:76px}
+}
+</style>
+<div id="mainV">
+  <div class="mtop"><button id="fsBtn">전체 화면</button><button id="setBtn" hidden>설정</button><span id="mCnt" class="num"></span></div>
+  <div id="mLeft"><div id="mBig" class="txt"></div>
+  <div id="mSub"></div></div>
+  <div id="mNext" hidden></div>
+  <div id="mRank" hidden></div>
+  <div id="mHint"></div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// 안드로이드 앱 안에서 열렸는지 (앱이 소리 엔진을 제공)
+const APP=!!window.KendoApp;
+const fsOK=!APP&&!!(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen);
+const isFs=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
+const store={get(k,d){try{const v=localStorage.getItem('kendoRT.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('kendoRT.'+k,JSON.stringify(v))}catch(e){}}};
+const cfg=Object.assign({mode:'solo',ref:'beep',th:0.25,bth:0.04,hpl:1,dMin:1.5,dMax:4,nTr:10,gN:4,rounds:3,swap:3,names:[],rest:2.5,vol:0.9,minRt:150},store.get('cfg',{}));
+if(cfg.minRt<150)cfg.minRt=150;
+if(cfg.hpl==null)cfg.hpl=cfg.hp===false?0:1;
+if(!Array.isArray(cfg.names))cfg.names=[];
+const save=()=>store.set('cfg',cfg);
+
+// ---------- 설정 화면 ----------
+const fields=['th','bth','hpl','dMin','dMax','nTr','gN','rounds','swap','rest','vol','minRt'];
+const sc=k=>k==='minRt'?1000:1;
+for(const k of fields){const el=$(k);if(el.type==='checkbox')el.checked=cfg[k];else el.value=cfg[k]/sc(k);
+  el.addEventListener(el.tagName==='SELECT'?'change':'input',()=>{const v=el.type==='checkbox'?el.checked:Number(el.value)*sc(k);if(el.type!=='checkbox'&&!isFinite(v))return;cfg[k]=v;if(k==='gN')renderNames();save();applyCfg();showTot()})}
+function setMode(m){cfg.mode=m;save();$('mSolo').setAttribute('aria-pressed',m==='solo');$('mGroup').setAttribute('aria-pressed',m==='group');$('soloBox').hidden=m!=='solo';$('groupBox').hidden=m!=='group'}
+$('mSolo').addEventListener('click',()=>setMode('solo'));
+$('mGroup').addEventListener('click',()=>setMode('group'));
+const clampN=()=>Math.min(30,Math.max(2,Math.round(cfg.gN)||2));
+const rnds=()=>Math.min(50,Math.max(1,Math.round(cfg.rounds)||1));
+const showTot=()=>{$('totInfo').textContent=clampN()+'명 × '+rnds()+'회 = 총 '+clampN()*rnds()+'회'};
+function renderNames(){
+  const n=clampN();
+  $('names').innerHTML=Array.from({length:n},(_,i)=>`<label>${i+1}번<input type="text" data-i="${i}" value="${esc(cfg.names[i]||'')}" placeholder="이름" maxlength="12" autocomplete="off"></label>`).join('');
+}
+$('names').addEventListener('input',e=>{const i=Number(e.target.dataset.i);if(isNaN(i))return;cfg.names[i]=e.target.value;save()});
+$('nMinus').addEventListener('click',()=>{cfg.gN=Math.max(2,clampN()-1);$('gN').value=cfg.gN;renderNames();showTot();save()});
+$('nPlus').addEventListener('click',()=>{cfg.gN=Math.min(30,clampN()+1);$('gN').value=cfg.gN;renderNames();showTot();save()});
+setMode(cfg.mode==='group'?'group':'solo');renderNames();showTot();
+function setRef(r){cfg.ref=r;save();$('rBeep').setAttribute('aria-pressed',r==='beep');$('rRed').setAttribute('aria-pressed',r==='red');$('redBox').hidden=r!=='red';$('beepBox').hidden=r!=='beep';showTapInfo()}
+$('rBeep').addEventListener('click',()=>setRef('beep'));
+$('rRed').addEventListener('click',()=>setRef('red'));
+
+let ctx=null,node=null,hpf=null,bpf=null,stream=null,wake=null;
+let state='idle',phase='start',view='main',beepAt=0,osc=null,timer=null,missT=null,goShown=false,S=null;
+let lats=store.get('lats',[]),diag=store.get('diag',[]),lastBeep=null,tapK=store.get('tapK',null),redAt=0,peakHist=[];
+
+// 입력0: 저음 차단된 소리(타격 감지), 입력1: 2kHz 대역만 통과(삐 소리 감지)
+// mode 1: 신호 전(소리 나면 부정출발) → 2: 삐 소리 도착 대기 → 3: 삐 소리 끝난 뒤 타격 대기
+const WORKLET=`class D extends AudioWorkletProcessor{
+constructor(){super();this.mode=0;this.th=.25;this.bth=.04;this.beepAt=0;this.ign=.15;this.win=.6;this.fb=.15;this.bT=0;this.n=0;this.pk=0;this.bpk=0;this.be=0;this.bc=0;this.bs=0;this.ba=1/(0.0006*sampleRate);
+this.port.onmessage=e=>Object.assign(this,e.data)}
+process(ins){const a=ins[0]&&ins[0][0],b=ins[1]&&ins[1][0];if(!a)return true;const f0=currentFrame,sr=sampleRate;
+for(let i=0;i<a.length;i++){const v=a[i]<0?-a[i]:a[i],w=b?(b[i]<0?-b[i]:b[i]):0;if(v>this.pk)this.pk=v;if(w>this.bpk)this.bpk=w;this.be+=(w*w-this.be)*this.ba;
+if(!this.mode)continue;const t=(f0+i)/sr;
+if(this.mode===1){this.bc=0;if(t<this.beepAt){if(v>=this.th){this.mode=0;this.port.postMessage({type:'false',t:t})}continue}if(this.skip){this.bT=this.beepAt;this.mode=3}else this.mode=2}
+if(this.mode===2){if(Math.sqrt(this.be)>=this.bth*0.6){if(!this.bc)this.bs=t;this.bc++;if(this.bc>=sr*.005){this.bT=this.bs;this.mode=3;this.port.postMessage({type:'beep',t:this.bs,lat:this.bs-this.beepAt})}}else this.bc=0;
+if(this.mode===2&&t>this.beepAt+this.win){this.bT=this.beepAt+this.fb;this.mode=3;this.port.postMessage({type:'beep',t:this.bT,miss:true})}}
+else if(this.mode===3){if(t>=this.bT+this.ign&&v>=this.th){this.mode=0;this.port.postMessage({type:'hit',t:t,rt:t-this.bT})}}}
+this.n+=a.length;if(this.n>=sr*.04){this.port.postMessage({type:'lvl',p:this.pk,b:this.bpk});this.pk=0;this.bpk=0;this.n=0}
+return true}}
+registerProcessor('det',D)`;
+
+const median=a=>{if(!a.length)return 0;const s=[...a].sort((x,y)=>x-y);return s[s.length>>1]};
+const sec=ms=>(ms/1000).toFixed(2);
+function applyCfg(){
+  $('thVal').textContent=Math.round(cfg.th*100)+'%';
+  $('bthVal').textContent=(cfg.bth*100).toFixed(1)+'%';
+  $('mTh').style.left=Math.min(cfg.th,1)*100+'%';
+  $('bTh').style.left=Math.sqrt(Math.min(cfg.bth,1))*100+'%';
+  if(node)node.port.postMessage({th:cfg.th,bth:cfg.bth});
+  if(hpf)hpf.frequency.value=[10,900,2500][cfg.hpl]||900;
+  if(APP&&node)node.port.postMessage({hpl:cfg.hpl});
+}
+function showLat(){$('latInfo').textContent=lats.length?'기기 지연 약 '+median(lats).toFixed(2)+'초 (측정 때마다 자동으로 빼고 계산)':'기기 지연은 측정할 때 자동으로 재서 빼고 계산합니다.'}
+applyCfg();showLat();
+
+async function initAudio(){
+  if(APP){
+    if(ctx)return true;
+    if(!KendoApp.start()){
+      $('perm').style.display='';$('permMsg').textContent='마이크 권한을 허용해 주세요';$('permHelp').style.display='none';
+      if(view==='main')M_set('fs','마이크 필요','권한을 허용한 뒤 다시 누르세요',true,'');
+      return false;
+    }
+    // 앱의 소리 엔진을 웹 오디오와 같은 모양으로 감쌈 (시각 단위: 초, 실제 소리가 나오고 들어온 순간)
+    ctx={state:'running',resume(){},outputLatency:0,baseLatency:0,
+      get currentTime(){return KendoApp.now()},
+      getOutputTimestamp(){const p0=performance.now(),c=KendoApp.now(),p1=performance.now();return{contextTime:c,performanceTime:(p0+p1)/2}}};
+    node={port:{postMessage:o=>KendoApp.config(JSON.stringify(o))}};
+    window.__appMsg=m=>onMsg({data:m});
+    applyCfg();
+    $('perm').style.display='none';
+    return true;
+  }
+  if(ctx){if(ctx.state!=='running')await ctx.resume();return true}
+  try{
+    ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
+    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,voiceIsolation:false,googEchoCancellation:false,googNoiseSuppression:false,googAutoGainControl:false,googHighpassFilter:false}});
+    const url=URL.createObjectURL(new Blob([WORKLET],{type:'application/javascript'}));
+    await ctx.audioWorklet.addModule(url);
+    const src=ctx.createMediaStreamSource(stream);
+    hpf=ctx.createBiquadFilter();hpf.type='highpass';
+    const nt=ctx.createBiquadFilter();nt.type='notch';nt.frequency.value=2000;nt.Q.value=1;
+    bpf=ctx.createBiquadFilter();bpf.type='bandpass';bpf.frequency.value=2000;bpf.Q.value=8;
+    node=new AudioWorkletNode(ctx,'det',{numberOfInputs:2,numberOfOutputs:1});
+    const mute=ctx.createGain();mute.gain.value=0;
+    src.connect(hpf).connect(nt).connect(node,0,0);
+    src.connect(bpf).connect(node,0,1);
+    node.connect(mute).connect(ctx.destination);
+    node.port.onmessage=onMsg;
+    applyCfg();
+    if(ctx.state!=='running')await ctx.resume();
+    $('perm').style.display='none';
+    return true;
+  }catch(e){
+    ctx=null;
+    try{stream&&stream.getTracks().forEach(t=>t.stop())}catch(x){}
+    showPerm(e.name==='NotAllowedError'||e.name==='SecurityError'?'denied':'error',e);
+    if(view==='main')M_set('fs','마이크 필요','주소창 왼쪽 아이콘에서 마이크를 허용한 뒤 다시 누르세요',true,'');
+    return false;
+  }
+}
+function showPerm(st,e){
+  $('perm').style.display='';
+  if(!window.isSecureContext||!navigator.mediaDevices){$('permMsg').textContent='이 주소에서는 마이크를 쓸 수 없어요. https 주소로 열어 주세요';$('permHelp').style.display='block';return}
+  if(st==='denied'){$('permMsg').textContent='마이크가 차단되어 있어요';$('permHelp').style.display='block';$('permBtn').textContent='다시 시도'}
+  else if(st==='error'){$('permMsg').textContent='마이크를 켜지 못했어요: '+((e&&(e.message||e.name))||'');$('permBtn').textContent='다시 시도'}
+}
+$('permBtn').addEventListener('click',initAudio);
+$('beepBtn').addEventListener('click',async()=>{if(await initAudio())beep(ctx.currentTime+0.05,cfg.vol)});
+(async()=>{
+  if(!window.isSecureContext||!navigator.mediaDevices){showPerm('insecure');return}
+  try{const p=await navigator.permissions.query({name:'microphone'});
+    const upd=()=>{if(p.state==='denied')showPerm('denied')};upd();p.onchange=upd}catch(e){}
+})();
+
+// ---------- 측정 진행 ----------
+function newSession(){
+  const g=cfg.mode==='group';
+  const names=g?Array.from({length:clampN()},(_,i)=>(cfg.names[i]||'').trim()||((i+1)+'번')):[''];
+  S={g,tot:g?names.length*rnds():Math.max(1,Math.round(cfg.nTr)),k:0,players:names.map(n=>({name:n,t:[],fs:0}))};
+}
+// 지금 칠 사람: 기록된 타격 수(k) 순서대로 돌아감. 부정출발·못 들음이면 같은 사람이 다시 침
+const P=()=>S.players[S.k%S.players.length];
+const nextP=()=>S.players[(S.k)%S.players.length];
+const restMs=()=>(S&&S.g?Math.max(cfg.swap,cfg.rest):cfg.rest)*1000;
+const avgOf=t=>t.reduce((a,b)=>a+b,0)/t.length;
+
+function onMsg(e){
+  const m=e.data;
+  if(m.type==='lvl'){
+    $('mFill').style.width=Math.min(m.p,1)*100+'%';$('mFill').style.background=m.p>=cfg.th?'var(--acc)':'var(--ok)';
+    $('bFill').style.width=Math.sqrt(Math.min(m.b,1))*100+'%';if(calHook)calHook(m.b);peakHist.push(m.p);if(peakHist.length>30)peakHist.shift();$('bFill').style.background=m.b>=cfg.bth?'var(--acc)':'var(--ok)';
+    return}
+  if(state==='cal'&&m.type==='beep'){calBeep&&calBeep(m);return}
+  if(state==='tap'&&m.type==='hit'){onTapHit(m.t);return}
+  if(state!=='wait')return;
+  if(m.type==='false'){falseStart();return}
+  if(m.type==='beep'){
+    lastBeep=m.miss?null:m.lat;
+    if(!m.miss&&m.lat>=0&&m.lat<0.6){lats.push(m.lat);lats=lats.slice(-9);store.set('lats',lats);showLat()}
+    if(cfg.ref!=='red')showGo();return}
+  if(m.type==='hit'){
+    const red=cfg.ref==='red';
+    const rt=red?(redAt?perfAt(m.t)-redK()-redAt:-1):m.rt*1000;
+    if(red)lastBeep=null;
+    if(rt<cfg.minRt){falseStart();return}
+    const me=P();me.t.push(rt);S.k++;
+    diag.unshift(red?{rt:Math.round(rt),red:1,k:Math.round(redK()),kt:redKind(),n:me.name}:{rt:Math.round(rt),lat:lastBeep==null?null:Math.round(lastBeep*1000),n:me.name});diag=diag.slice(0,30);store.set('diag',diag);renderDiag();
+    M.hit(rt,me,APP?false:red?redKind()==='추정':lastBeep==null);
+    next(restMs());
+  }
+}
+function beep(at,vol){
+  if(APP){const real=KendoApp.beep(at,vol);return{at:real,stop(){KendoApp.cancelBeep()}}}
+  const o=ctx.createOscillator(),g=ctx.createGain();
+  o.type='sine';o.frequency.value=2000;
+  g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(vol,at+0.002);
+  g.gain.setValueAtTime(vol,at+0.08);g.gain.linearRampToValueAtTime(0,at+0.09);
+  o.connect(g).connect(ctx.destination);o.start(at);o.stop(at+0.1);
+  return o;
+}
+// 오디오 시각(ct)이 실제 스피커로 나가는 순간의 performance.now() 값
+function perfAt(ct){
+  let ts=null;try{ts=ctx.getOutputTimestamp()}catch(e){}
+  if(ts&&ts.performanceTime>0)return ts.performanceTime+(ct-ts.contextTime)*1000;
+  return performance.now()+(ct-ctx.currentTime+(ctx.outputLatency||ctx.baseLatency||0))*1000;
+}
+function renderDiag(){
+  $('diag').innerHTML=diag.length?diag.map(r=>`<div><span>${sec(r.rt)}초${r.n?' · '+esc(r.n):''}</span><span>${r.red?'화면 기준 · 지연 '+sec(r.k)+'초 빼고 ('+esc(r.kt)+')':r.lat==null?(APP?'기기 시각 기준':'삐 소리 못 잡음 (추정값)'):'삐 감지 '+sec(r.lat)+'초 지연'}${r.rt<Math.max(cfg.minRt,150)+30?' · 너무 빠름':''}</span></div>`).join(''):'<p class="note">아직 기록이 없습니다.</p>';
+}
+// 삐 소리를 못 잡았을 때 쓸 기기 지연 추정값: 실제로 잰 값이 있으면 그것, 없으면 기기가 알려 주는 지연
+function fbEst(){
+  if(APP)return 0;
+  if(lats.length)return median(lats);
+  let inL=0.02;try{const st=stream.getAudioTracks()[0].getSettings();if(st.latency)inL=st.latency}catch(e){}
+  return (ctx.outputLatency||0)+(ctx.baseLatency||0)+inL||0.15;
+}
+let calHook=null,calBeep=null;
+async function autoBeep(){
+  if(state!=='idle')return;
+  if(!(await initAudio()))return;
+  const btn=$('abBtn'),out=$('abInfo'),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+  btn.disabled=true;state='cal';
+  try{
+    out.textContent='조용히 해 주세요… 주변 소리 재는 중';
+    let mx=0;calHook=b=>{if(b>mx)mx=b};
+    await sleep(800);const noise=mx;
+    const peaks=[];
+    for(let i=0;i<3;i++){out.textContent='삐 소리 세기 재는 중… '+(i+1)+'/3';mx=0;beep(ctx.currentTime+0.05,cfg.vol);await sleep(950);peaks.push(mx)}
+    calHook=null;
+    const pk=median(peaks);
+    if(pk<0.003||pk<noise*2.5){
+      let ec='';try{if(stream.getAudioTracks()[0].getSettings().echoCancellation)ec=' 이 기기는 에코 제거가 꺼지지 않는 것으로 보여요.'}catch(e){}
+      out.textContent='삐 소리가 마이크에 거의 안 들어와요.'+ec+' 소리 크기를 최대로 하고 다시 해 보세요. 그래도 안 되면 블루투스·유선 스피커를 연결하거나, 이 기기에서는 기기 지연을 추정해서 계산합니다(약 '+fbEst().toFixed(2)+'초).';
+      return;
+    }
+    cfg.bth=Math.min(0.5,Math.max(0.002,noise*2,pk*0.35));$('bth').value=cfg.bth;save();applyCfg();
+    const got=[];
+    for(let i=0;i<3;i++){
+      out.textContent='기기 지연 재는 중… '+(i+1)+'/3';
+      const at=ctx.currentTime+0.15;beep(at,cfg.vol);
+      const r=await new Promise(res=>{calBeep=res;node.port.postMessage({mode:1,skip:false,th:9,bth:cfg.bth,beepAt:at,ign:9,win:0.9,fb:0});setTimeout(()=>res(null),1300)});
+      calBeep=null;node.port.postMessage({mode:0});
+      if(r&&!r.miss)got.push(r.lat);
+      await sleep(300);
+    }
+    if(got.length){lats=lats.concat(got).slice(-9);store.set('lats',lats);showLat();
+      out.textContent='맞춤 완료. 삐 소리를 '+got.length+'/3번 잡았고, 기기 지연은 약 '+median(got).toFixed(2)+'초예요.'+(got.length<3?' 가끔 놓치면 소리 크기를 키워 주세요.':'');}
+    else out.textContent='기준은 맞췄지만 삐 소리 시작을 정확히 못 잡았어요. 주변을 더 조용히 하고 다시 눌러 주세요.';
+  }finally{calHook=null;calBeep=null;state='idle';btn.disabled=false;if(node)node.port.postMessage({mode:0})}
+}
+$('abBtn').addEventListener('click',autoBeep);
+// 빨간 화면 기준: 마이크 지연(ms). 삐 소리로 잰 값 > 톡톡 보정값 > 기기 정보 추정 순으로 사용
+const redK=()=>APP?0:lats.length?median(lats)*1000:tapK!=null?tapK:fbEst()*1000;
+const redKind=()=>APP?'기기 시각':lats.length?'삐 소리로 잰 값':tapK!=null?'톡톡 보정':'추정';
+function showTapInfo(){if(APP){$('tapPad').hidden=true;$('tapInfo').textContent='앱에서는 마이크가 소리를 받은 실제 시각을 바로 알 수 있어서 보정이 필요 없어요.';return}$('tapInfo').textContent=lats.length?'이 기기는 삐 소리로 지연을 이미 쟀어요(약 '+median(lats).toFixed(2)+'초). 톡톡 보정 없이도 정확합니다.':tapK!=null?'보정 완료: 마이크 지연 약 '+(tapK/1000).toFixed(2)+'초를 빼고 계산합니다. 다시 하려면 또 두드리세요.':'아직 보정 전입니다.'}
+let tapTs=0,tapGot=[],tapTh=0.02;
+function armTap(){node.port.postMessage({mode:3,bT:0,ign:0,th:tapTh})}
+$('tapPad').addEventListener('pointerdown',async e=>{
+  tapTs=e.timeStamp;
+  if(state==='tap')return;
+  if(state!=='idle')return;
+  if(!(await initAudio()))return;
+  const noise=peakHist.length?Math.max(...peakHist):0.005;
+  tapTh=Math.min(cfg.th,Math.max(0.01,noise*3));
+  state='tap';tapGot=[];$('tapPad').classList.add('on');$('tapPad').textContent='톡톡… 0/5';
+  armTap();
+  setTimeout(()=>{if(state==='tap'&&!tapGot.length){state='idle';node.port.postMessage({mode:0});$('tapPad').classList.remove('on');$('tapPad').textContent='여기를 톡톡 두드리세요';$('tapInfo').textContent='두드리는 소리를 못 들었어요. 마이크 가까이에서 손톱으로 조금 더 세게 두드려 보세요.'}},8000);
+});
+function onTapHit(t){
+  const k=perfAt(t)-tapTs;
+  if(k>0&&k<700){tapGot.push(k);$('tapPad').textContent='톡톡… '+tapGot.length+'/5'}
+  if(tapGot.length>=5){
+    tapK=Math.round(median(tapGot));store.set('tapK',tapK);
+    state='idle';node.port.postMessage({mode:0});$('tapPad').classList.remove('on');$('tapPad').textContent='여기를 톡톡 두드리세요';
+    const spread=Math.max(...tapGot)-Math.min(...tapGot);
+    showTapInfo();if(spread>60)$('tapInfo').textContent+=' (두드릴 때마다 차이가 커요. 조용한 곳에서 한 번 더 해 보세요.)';
+    return;
+  }
+  setTimeout(()=>{if(state==='tap')armTap()},150);
+}
+setRef(cfg.ref==='red'?'red':'beep');
+function showGo(){if(goShown||state!=='wait')return;goShown=true;M.go()}
+function trial(){
+  if(state!=='cool')return;
+  state='wait';goShown=false;lastBeep=null;redAt=0;
+  const d=cfg.dMin+Math.random()*Math.max(0,cfg.dMax-cfg.dMin);
+  beepAt=ctx.currentTime+d;
+  osc=beep(beepAt,cfg.vol);
+  if(osc&&osc.at)beepAt=osc.at;
+  node.port.postMessage({mode:1,skip:cfg.ref==='red',th:cfg.th,bth:cfg.bth,beepAt:beepAt,ign:cfg.ref==='red'?0.03:Math.max(cfg.minRt,150)/1000,win:0.9,fb:fbEst()});
+  M.wait();
+  const target=perfAt(beepAt);
+  const tick=ts=>{if(state!=='wait'||goShown)return;if(performance.now()>=target-8){showGo();redAt=ts+16.7}else requestAnimationFrame(tick)};
+  requestAnimationFrame(tick);
+  missT=setTimeout(()=>{if(state!=='wait')return;M.miss();next(restMs())},(d+2.5)*1000);
+}
+function falseStart(){
+  try{osc.stop()}catch(e){}
+  P().fs++;
+  M.fs();
+  next(Math.max(2000,cfg.rest*1000));
+}
+function next(ms){
+  state='cool';
+  if(node)node.port.postMessage({mode:0});
+  clearTimeout(timer);clearTimeout(missT);
+  timer=setTimeout(()=>{if(state!=='cool')return;if(S.k>=S.tot)finish();else trial()},ms);
+}
+async function run(){
+  if(!(await initAudio()))return;
+  if(S.k>=S.tot){finish();return}
+  phase='run';state='cool';
+  M.ready();
+  try{wake=await navigator.wakeLock.request('screen')}catch(e){}
+  timer=setTimeout(()=>{if(state==='cool')trial()},1500);
+}
+function halt(){
+  clearTimeout(timer);clearTimeout(missT);
+  try{osc&&osc.stop()}catch(e){}
+  if(node)node.port.postMessage({mode:0});
+  state='idle';
+  try{wake&&wake.release()}catch(e){}wake=null;
+}
+function ranking(){
+  return S.players.map(p=>({name:p.name,n:p.t.length,avg:p.t.length?avgOf(p.t):Infinity,best:p.t.length?Math.min(...p.t):Infinity,fs:p.fs}))
+    .sort((a,b)=>a.best-b.best||a.avg-b.avg);
+}
+function finish(){
+  halt();phase='done';
+  M.done();
+  const h=store.get('hist',[]),d=new Date(),p=n=>String(n).padStart(2,'0');
+  const ds=d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes());
+  if(S.g){const r=ranking();if(r[0].n)h.unshift({d:ds,g:true,w:r[0].name,best:Math.round(r[0].best),n:S.players.length})}
+  else{const p0=S.players[0],t=p0.t;if(t.length)h.unshift({d:ds,avg:Math.round(avgOf(t)),best:Math.round(Math.min(...t)),n:t.length,fs:p0.fs})}
+  store.set('hist',h.slice(0,50));renderHist();
+}
+
+// ---------- 메인 화면 표시 ----------
+const mv=$('mainV');
+const fmt=ms=>sec(ms)+'<small>초</small>';
+function M_set(cls,big,sub,isTxt,hint,cnt,nxt){
+  mv.className=cls+(nxt?' split':'');$('mRank').hidden=true;
+  $('mNext').hidden=!nxt;$('mNext').innerHTML=nxt?'<small>다음 차례</small>'+esc(nxt):'';$('mBig').hidden=false;$('mSub').hidden=false;
+  $('fsBtn').hidden=!fsOK||state!=='idle';$('setBtn').hidden=!APP||state!=='idle';
+  $('mBig').innerHTML=big;$('mBig').className=isTxt?'txt':'num';
+  $('mSub').textContent=sub||'';$('mHint').textContent=hint||'';
+  $('mCnt').textContent=cnt==null?(S&&phase!=='start'?S.k+' / '+S.tot:''):cnt;
+}
+const who=()=>S.g?esc(P().name):'준비';
+const M={
+  start(){cfg.mode==='group'?M_set('','단체 측정',clampN()+'명 × '+rnds()+'회 = 총 '+clampN()*rnds()+'회 · 눌러서 시작',true,'',''):M_set('','눌러서 시작','빨간색 + 삐 소리에 치세요',true,'','')},
+  ready(){M_set('wait',who(),S.g?'차례 · 준비':'',true,'누르면 일시정지')},
+  wait(){M_set('wait',who(),S.g?'차례 · 준비':'',true,'누르면 일시정지')},
+  go(){M_set('go','','',true,'')},
+  hit(rt,me,est){const t=me.t;M_set('',fmt(rt),S.g?me.name:(t.length>1?'평균 '+sec(avgOf(t))+' · 최고 '+sec(Math.min(...t))+'초':''),false,est?(cfg.ref==='red'?'설정에서 톡톡 보정을 하면 더 정확해집니다':'삐 소리를 못 잡아 추정값입니다'):'누르면 일시정지',null,S.g&&S.k<S.tot?nextP().name:'')},
+  fs(){M_set('fs','부정출발',S.g?P().name+' 다시':'신호를 기다리세요',true,'')},
+  miss(){M_set('fs','못 들음',S.g?P().name+' 다시 · 감도 확인':'설정 화면에서 감도 확인',true,'')},
+  paused(){M_set('','일시정지','누르면 이어서 합니다',true,'')},
+  done(){
+    if(!S.g){const t=S.players[0].t;if(!t.length){M_set('','기록 없음','눌러서 다시 시작',true,'','완료');return}
+      M_set('',fmt(avgOf(t)),'평균 · 최고 '+sec(Math.min(...t))+'초 · 부정 '+S.players[0].fs,false,'눌러서 다시 시작','완료');return}
+    M_set('rank','','',true,'눌러서 다시 시작','');
+    $('mBig').hidden=true;$('mSub').hidden=true;$('mRank').hidden=false;
+    $('mRank').innerHTML='<h3>순위</h3>'+ranking().map((r,i)=>`<div class="rk r${i+1}"><b>${i+1}</b><span>${esc(r.name)}<small>${r.n?'평균 '+sec(r.avg)+'초 · '+r.n+'회':'기록 없음'}${r.fs?' · 부정 '+r.fs:''}</small></span><b>${r.n?sec(r.best)+'초':'–'}</b></div>`).join('');
+  }
+};
+mv.addEventListener('click',async()=>{
+  if(state!=='idle'){halt();phase='paused';M.paused();return}
+  enterFs();
+  if(phase==='start'||phase==='done'){
+    if(!(await initAudio()))return;
+    newSession();
+  }
+  run();
+});
+function enterFs(){
+  const de=document.documentElement;
+  try{if(fsOK&&!isFs()){const r=(de.requestFullscreen||de.webkitRequestFullscreen).call(de);r&&r.catch&&r.catch(()=>{})}}catch(x){}
+}
+const fsBtn=$('fsBtn');
+fsBtn.addEventListener('click',e=>{
+  e.stopPropagation();
+  try{if(isFs())(document.exitFullscreen||document.webkitExitFullscreen).call(document);else enterFs()}catch(x){}
+});
+const fsSync=()=>{fsBtn.textContent=isFs()?'전체 화면 끄기':'전체 화면'};
+document.addEventListener('fullscreenchange',fsSync);document.addEventListener('webkitfullscreenchange',fsSync);
+
+// ---------- 화면 전환: 주소 끝이 #setup 이면 설정, 아니면 메인 ----------
+function setView(v){
+  if(state!=='idle')halt();
+  view=v;phase='start';S=null;
+  mv.hidden=v!=='main';$('setV').hidden=v==='main';
+  if(v==='main')M.start();
+  else{try{isFs()&&(document.exitFullscreen||document.webkitExitFullscreen).call(document)}catch(e){}}
+}
+$('goMain').addEventListener('click',()=>{enterFs();location.hash=''});
+
+function renderHist(){
+  const h=store.get('hist',[]);
+  $('hist').innerHTML=h.length?h.map(r=>r.g
+    ?`<div><span>${esc(r.d)}</span><span>단체 ${Number(r.n)}명 · 1위 ${esc(r.w)} ${sec(Number(r.best!=null?r.best:r.avg))}초</span></div>`
+    :`<div><span>${esc(r.d)}</span><span class="num">평균 ${sec(Number(r.avg))} · 최고 ${sec(Number(r.best))}초 (${Number(r.n)}회)</span></div>`).join(''):'<p class="note">아직 기록이 없습니다.</p>';
+}
+renderHist();renderDiag();
+// ---------- 오프라인: 한 번 열면 페이지·글꼴을 휴대폰에 저장 ----------
+async function setupOffline(){
+  if(APP){$('offCard').hidden=true;return}
+  if(!('serviceWorker' in navigator)){$('offInfo').textContent='이 브라우저는 오프라인 저장을 지원하지 않아요.';return}
+  try{
+    await navigator.serviceWorker.register('sw.js');
+    await navigator.serviceWorker.ready;
+    // 처음 열 때 받은 글꼴 파일도 함께 저장
+    const urls=performance.getEntriesByType('resource').map(e=>e.name).filter(u=>/^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(u));
+    const c=await caches.open('kendo-v1');
+    await Promise.all(urls.map(u=>c.add(new Request(u,{mode:'cors'})).catch(()=>{})));
+    $('offInfo').textContent='준비 완료. 이제 인터넷 없이도 이 주소나 홈 화면 아이콘으로 열 수 있어요. 설정과 기록도 휴대폰에 저장됩니다.';
+  }catch(e){$('offInfo').textContent='오프라인 저장을 하지 못했어요: '+(e.message||e.name)}
+}
+let instEvt=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEvt=e;$('installBtn').hidden=false;$('installTip').hidden=true});
+$('installBtn').addEventListener('click',async()=>{if(!instEvt)return;instEvt.prompt();try{await instEvt.userChoice}catch(e){}instEvt=null;$('installBtn').hidden=true});
+window.addEventListener('appinstalled',()=>{$('installBtn').hidden=true;$('installTip').textContent='설치 완료. 홈 화면의 아이콘으로 여세요.';$('installTip').hidden=false});
+if(document.readyState==='complete')setupOffline();else window.addEventListener('load',setupOffline);
+$('setBtn').addEventListener('click',e=>{e.stopPropagation();location.hash='#setup'});
+// 앱: 뒤로 가기, 화면 벗어남, 권한 결과
+window.__appBack=()=>{if(view==='setup'){location.hash='';return true}if(state!=='idle'){halt();phase='paused';M.paused();return true}return false};
+window.__appPause=()=>{if(state!=='idle'){halt();phase='paused';M.paused()}};
+window.__appPerm=ok=>{if(!ok){$('perm').style.display='';$('permMsg').textContent='마이크 권한이 없으면 측정할 수 없어요. 휴대폰 설정 → 앱 → 검도 반응속도 → 권한에서 마이크를 허용하세요.'}else if(view==='main'&&state==='idle'&&phase==='start')M.start()};
+const route=()=>setView(location.hash==='#setup'?'setup':'main');
+window.addEventListener('hashchange',route);route();
+document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&state!=='idle'){try{wake=await navigator.wakeLock.request('screen')}catch(e){}}});
+}
+</script>
+</body>
+</html>

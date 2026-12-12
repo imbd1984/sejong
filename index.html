@@ -146,7 +146,7 @@ details[open]{padding-bottom:14px}
   <button id="installBtn" hidden style="width:100%;min-height:60px;font-size:21px">홈 화면에 앱으로 설치</button>
   <p class="note" id="installTip" style="margin-top:10px">설치 버튼이 안 보이면 크롬 메뉴(⋮)에서 '홈 화면에 추가'나 '앱 설치'를 누르세요.</p>
 </section>
-<p class="note" style="text-align:center">버전 12-12 · 빨간 화면 기준 추가</p>
+<p class="note" style="text-align:center">버전 12-12 · 앱 1.0 지원</p>
 
 <style>
 .go-bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%)}
@@ -207,7 +207,7 @@ details[open]{padding-bottom:14px}
 }
 </style>
 <div id="mainV">
-  <div class="mtop"><button id="fsBtn">전체 화면</button><span id="mCnt" class="num"></span></div>
+  <div class="mtop"><button id="fsBtn">전체 화면</button><button id="setBtn" hidden>설정</button><span id="mCnt" class="num"></span></div>
   <div id="mLeft"><div id="mBig" class="txt"></div>
   <div id="mSub"></div></div>
   <div id="mNext" hidden></div>
@@ -219,7 +219,9 @@ details[open]{padding-bottom:14px}
 {
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fsOK=!!(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen);
+// 안드로이드 앱 안에서 열렸는지 (앱이 소리 엔진을 제공)
+const APP=!!window.KendoApp;
+const fsOK=!APP&&!!(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen);
 const isFs=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
 const store={get(k,d){try{const v=localStorage.getItem('kendoRT.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('kendoRT.'+k,JSON.stringify(v))}catch(e){}}};
 const cfg=Object.assign({mode:'solo',ref:'beep',th:0.25,bth:0.04,hpl:1,dMin:1.5,dMax:4,nTr:10,gN:4,rounds:3,swap:3,names:[],rest:2.5,vol:0.9,minRt:150},store.get('cfg',{}));
@@ -280,11 +282,29 @@ function applyCfg(){
   $('bTh').style.left=Math.sqrt(Math.min(cfg.bth,1))*100+'%';
   if(node)node.port.postMessage({th:cfg.th,bth:cfg.bth});
   if(hpf)hpf.frequency.value=[10,900,2500][cfg.hpl]||900;
+  if(APP&&node)node.port.postMessage({hpl:cfg.hpl});
 }
 function showLat(){$('latInfo').textContent=lats.length?'기기 지연 약 '+median(lats).toFixed(2)+'초 (측정 때마다 자동으로 빼고 계산)':'기기 지연은 측정할 때 자동으로 재서 빼고 계산합니다.'}
 applyCfg();showLat();
 
 async function initAudio(){
+  if(APP){
+    if(ctx)return true;
+    if(!KendoApp.start()){
+      $('perm').style.display='';$('permMsg').textContent='마이크 권한을 허용해 주세요';$('permHelp').style.display='none';
+      if(view==='main')M_set('fs','마이크 필요','권한을 허용한 뒤 다시 누르세요',true,'');
+      return false;
+    }
+    // 앱의 소리 엔진을 웹 오디오와 같은 모양으로 감쌈 (시각 단위: 초, 실제 소리가 나오고 들어온 순간)
+    ctx={state:'running',resume(){},outputLatency:0,baseLatency:0,
+      get currentTime(){return KendoApp.now()},
+      getOutputTimestamp(){const p0=performance.now(),c=KendoApp.now(),p1=performance.now();return{contextTime:c,performanceTime:(p0+p1)/2}}};
+    node={port:{postMessage:o=>KendoApp.config(JSON.stringify(o))}};
+    window.__appMsg=m=>onMsg({data:m});
+    applyCfg();
+    $('perm').style.display='none';
+    return true;
+  }
   if(ctx){if(ctx.state!=='running')await ctx.resume();return true}
   try{
     ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
@@ -360,11 +380,12 @@ function onMsg(e){
     if(rt<cfg.minRt){falseStart();return}
     const me=P();me.t.push(rt);S.k++;
     diag.unshift(red?{rt:Math.round(rt),red:1,k:Math.round(redK()),kt:redKind(),n:me.name}:{rt:Math.round(rt),lat:lastBeep==null?null:Math.round(lastBeep*1000),n:me.name});diag=diag.slice(0,30);store.set('diag',diag);renderDiag();
-    M.hit(rt,me,red?redKind()==='추정':lastBeep==null);
+    M.hit(rt,me,APP?false:red?redKind()==='추정':lastBeep==null);
     next(restMs());
   }
 }
 function beep(at,vol){
+  if(APP){const real=KendoApp.beep(at,vol);return{at:real,stop(){KendoApp.cancelBeep()}}}
   const o=ctx.createOscillator(),g=ctx.createGain();
   o.type='sine';o.frequency.value=2000;
   g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(vol,at+0.002);
@@ -379,10 +400,11 @@ function perfAt(ct){
   return performance.now()+(ct-ctx.currentTime+(ctx.outputLatency||ctx.baseLatency||0))*1000;
 }
 function renderDiag(){
-  $('diag').innerHTML=diag.length?diag.map(r=>`<div><span>${sec(r.rt)}초${r.n?' · '+esc(r.n):''}</span><span>${r.red?'화면 기준 · 지연 '+sec(r.k)+'초 빼고 ('+esc(r.kt)+')':r.lat==null?'삐 소리 못 잡음 (추정값)':'삐 감지 '+sec(r.lat)+'초 지연'}${r.rt<Math.max(cfg.minRt,150)+30?' · 너무 빠름':''}</span></div>`).join(''):'<p class="note">아직 기록이 없습니다.</p>';
+  $('diag').innerHTML=diag.length?diag.map(r=>`<div><span>${sec(r.rt)}초${r.n?' · '+esc(r.n):''}</span><span>${r.red?'화면 기준 · 지연 '+sec(r.k)+'초 빼고 ('+esc(r.kt)+')':r.lat==null?(APP?'기기 시각 기준':'삐 소리 못 잡음 (추정값)'):'삐 감지 '+sec(r.lat)+'초 지연'}${r.rt<Math.max(cfg.minRt,150)+30?' · 너무 빠름':''}</span></div>`).join(''):'<p class="note">아직 기록이 없습니다.</p>';
 }
 // 삐 소리를 못 잡았을 때 쓸 기기 지연 추정값: 실제로 잰 값이 있으면 그것, 없으면 기기가 알려 주는 지연
 function fbEst(){
+  if(APP)return 0;
   if(lats.length)return median(lats);
   let inL=0.02;try{const st=stream.getAudioTracks()[0].getSettings();if(st.latency)inL=st.latency}catch(e){}
   return (ctx.outputLatency||0)+(ctx.baseLatency||0)+inL||0.15;
@@ -423,9 +445,9 @@ async function autoBeep(){
 }
 $('abBtn').addEventListener('click',autoBeep);
 // 빨간 화면 기준: 마이크 지연(ms). 삐 소리로 잰 값 > 톡톡 보정값 > 기기 정보 추정 순으로 사용
-const redK=()=>lats.length?median(lats)*1000:tapK!=null?tapK:fbEst()*1000;
-const redKind=()=>lats.length?'삐 소리로 잰 값':tapK!=null?'톡톡 보정':'추정';
-function showTapInfo(){$('tapInfo').textContent=lats.length?'이 기기는 삐 소리로 지연을 이미 쟀어요(약 '+median(lats).toFixed(2)+'초). 톡톡 보정 없이도 정확합니다.':tapK!=null?'보정 완료: 마이크 지연 약 '+(tapK/1000).toFixed(2)+'초를 빼고 계산합니다. 다시 하려면 또 두드리세요.':'아직 보정 전입니다.'}
+const redK=()=>APP?0:lats.length?median(lats)*1000:tapK!=null?tapK:fbEst()*1000;
+const redKind=()=>APP?'기기 시각':lats.length?'삐 소리로 잰 값':tapK!=null?'톡톡 보정':'추정';
+function showTapInfo(){if(APP){$('tapPad').hidden=true;$('tapInfo').textContent='앱에서는 마이크가 소리를 받은 실제 시각을 바로 알 수 있어서 보정이 필요 없어요.';return}$('tapInfo').textContent=lats.length?'이 기기는 삐 소리로 지연을 이미 쟀어요(약 '+median(lats).toFixed(2)+'초). 톡톡 보정 없이도 정확합니다.':tapK!=null?'보정 완료: 마이크 지연 약 '+(tapK/1000).toFixed(2)+'초를 빼고 계산합니다. 다시 하려면 또 두드리세요.':'아직 보정 전입니다.'}
 let tapTs=0,tapGot=[],tapTh=0.02;
 function armTap(){node.port.postMessage({mode:3,bT:0,ign:0,th:tapTh})}
 $('tapPad').addEventListener('pointerdown',async e=>{
@@ -459,6 +481,7 @@ function trial(){
   const d=cfg.dMin+Math.random()*Math.max(0,cfg.dMax-cfg.dMin);
   beepAt=ctx.currentTime+d;
   osc=beep(beepAt,cfg.vol);
+  if(osc&&osc.at)beepAt=osc.at;
   node.port.postMessage({mode:1,skip:cfg.ref==='red',th:cfg.th,bth:cfg.bth,beepAt:beepAt,ign:cfg.ref==='red'?0.03:Math.max(cfg.minRt,150)/1000,win:0.9,fb:fbEst()});
   M.wait();
   const target=perfAt(beepAt);
@@ -513,7 +536,7 @@ const fmt=ms=>sec(ms)+'<small>초</small>';
 function M_set(cls,big,sub,isTxt,hint,cnt,nxt){
   mv.className=cls+(nxt?' split':'');$('mRank').hidden=true;
   $('mNext').hidden=!nxt;$('mNext').innerHTML=nxt?'<small>다음 차례</small>'+esc(nxt):'';$('mBig').hidden=false;$('mSub').hidden=false;
-  $('fsBtn').hidden=!fsOK||state!=='idle';
+  $('fsBtn').hidden=!fsOK||state!=='idle';$('setBtn').hidden=!APP||state!=='idle';
   $('mBig').innerHTML=big;$('mBig').className=isTxt?'txt':'num';
   $('mSub').textContent=sub||'';$('mHint').textContent=hint||'';
   $('mCnt').textContent=cnt==null?(S&&phase!=='start'?S.k+' / '+S.tot:''):cnt;
@@ -576,6 +599,7 @@ function renderHist(){
 renderHist();renderDiag();
 // ---------- 오프라인: 한 번 열면 페이지·글꼴을 휴대폰에 저장 ----------
 async function setupOffline(){
+  if(APP){$('offCard').hidden=true;return}
   if(!('serviceWorker' in navigator)){$('offInfo').textContent='이 브라우저는 오프라인 저장을 지원하지 않아요.';return}
   try{
     await navigator.serviceWorker.register('sw.js');
@@ -592,6 +616,11 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEvt=e;$
 $('installBtn').addEventListener('click',async()=>{if(!instEvt)return;instEvt.prompt();try{await instEvt.userChoice}catch(e){}instEvt=null;$('installBtn').hidden=true});
 window.addEventListener('appinstalled',()=>{$('installBtn').hidden=true;$('installTip').textContent='설치 완료. 홈 화면의 아이콘으로 여세요.';$('installTip').hidden=false});
 if(document.readyState==='complete')setupOffline();else window.addEventListener('load',setupOffline);
+$('setBtn').addEventListener('click',e=>{e.stopPropagation();location.hash='#setup'});
+// 앱: 뒤로 가기, 화면 벗어남, 권한 결과
+window.__appBack=()=>{if(view==='setup'){location.hash='';return true}if(state!=='idle'){halt();phase='paused';M.paused();return true}return false};
+window.__appPause=()=>{if(state!=='idle'){halt();phase='paused';M.paused()}};
+window.__appPerm=ok=>{if(!ok){$('perm').style.display='';$('permMsg').textContent='마이크 권한이 없으면 측정할 수 없어요. 휴대폰 설정 → 앱 → 검도 반응속도 → 권한에서 마이크를 허용하세요.'}else if(view==='main'&&state==='idle'&&phase==='start')M.start()};
 const route=()=>setView(location.hash==='#setup'?'setup':'main');
 window.addEventListener('hashchange',route);route();
 document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&state!=='idle'){try{wake=await navigator.wakeLock.request('screen')}catch(e){}}});
