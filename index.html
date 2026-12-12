@@ -66,7 +66,8 @@ h2{font-size:22px;margin:0 0 10px}
   </div>
   <div id="groupBox">
     <div class="line"><span>인원 수</span><span class="step"><button id="nMinus" aria-label="한 명 줄이기">−</button><input type="number" id="gN" min="2" max="30"><button id="nPlus" aria-label="한 명 늘리기">+</button></span></div>
-    <div class="line"><span>전체 횟수</span><span><input type="number" id="tot" min="1" max="300"> 회</span></div>
+    <div class="line"><span>1인당 횟수</span><span><input type="number" id="rounds" min="1" max="50"> 회</span></div>
+    <div class="line"><span>전체</span><span class="num" id="totInfo" style="font-size:22px"></span></div>
     <div class="line"><span>교대 시간</span><span><input type="number" id="swap" min="1" max="15" step="0.5"> 초</span></div>
     <p class="note" style="margin-top:12px">적은 순서대로 한 명씩 돌아가며 칩니다. 치기 전에 그 사람 이름이 뜨고, 결과 화면에 다음 사람 이름이 나옵니다. 마지막에 평균이 빠른 순서로 순위를 매깁니다.</p>
     <div id="names"></div>
@@ -110,7 +111,7 @@ details[open]{padding-bottom:14px}
   <summary>지난 기록</summary>
   <div id="hist"></div>
 </details>
-<p class="note" style="text-align:center">버전 12-12 · 돌아가며 치기</p>
+<p class="note" style="text-align:center">버전 12-12 · 인원 × 1인당 횟수</p>
 
 <style>
 .go-bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%)}
@@ -186,28 +187,30 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const fsOK=!!(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen);
 const isFs=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
 const store={get(k,d){try{const v=localStorage.getItem('kendoRT.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('kendoRT.'+k,JSON.stringify(v))}catch(e){}}};
-const cfg=Object.assign({mode:'solo',th:0.25,bth:0.04,hp:true,dMin:1.5,dMax:4,nTr:10,gN:4,tot:12,swap:3,names:[],rest:2.5,vol:0.9,minRt:150},store.get('cfg',{}));
+const cfg=Object.assign({mode:'solo',th:0.25,bth:0.04,hp:true,dMin:1.5,dMax:4,nTr:10,gN:4,rounds:3,swap:3,names:[],rest:2.5,vol:0.9,minRt:150},store.get('cfg',{}));
 if(cfg.minRt<150)cfg.minRt=150;
 if(!Array.isArray(cfg.names))cfg.names=[];
 const save=()=>store.set('cfg',cfg);
 
 // ---------- 설정 화면 ----------
-const fields=['th','bth','hp','dMin','dMax','nTr','gN','tot','swap','rest','vol','minRt'];
+const fields=['th','bth','hp','dMin','dMax','nTr','gN','rounds','swap','rest','vol','minRt'];
 const sc=k=>k==='minRt'?1000:1;
 for(const k of fields){const el=$(k);if(el.type==='checkbox')el.checked=cfg[k];else el.value=cfg[k]/sc(k);
-  el.addEventListener('input',()=>{const v=el.type==='checkbox'?el.checked:Number(el.value)*sc(k);if(el.type!=='checkbox'&&!isFinite(v))return;cfg[k]=v;if(k==='gN')renderNames();save();applyCfg()})}
+  el.addEventListener('input',()=>{const v=el.type==='checkbox'?el.checked:Number(el.value)*sc(k);if(el.type!=='checkbox'&&!isFinite(v))return;cfg[k]=v;if(k==='gN')renderNames();save();applyCfg();showTot()})}
 function setMode(m){cfg.mode=m;save();$('mSolo').setAttribute('aria-pressed',m==='solo');$('mGroup').setAttribute('aria-pressed',m==='group');$('soloBox').hidden=m!=='solo';$('groupBox').hidden=m!=='group'}
 $('mSolo').addEventListener('click',()=>setMode('solo'));
 $('mGroup').addEventListener('click',()=>setMode('group'));
 const clampN=()=>Math.min(30,Math.max(2,Math.round(cfg.gN)||2));
+const rnds=()=>Math.min(50,Math.max(1,Math.round(cfg.rounds)||1));
+const showTot=()=>{$('totInfo').textContent=clampN()+'명 × '+rnds()+'회 = 총 '+clampN()*rnds()+'회'};
 function renderNames(){
   const n=clampN();
   $('names').innerHTML=Array.from({length:n},(_,i)=>`<label>${i+1}번<input type="text" data-i="${i}" value="${esc(cfg.names[i]||'')}" placeholder="이름" maxlength="12" autocomplete="off"></label>`).join('');
 }
 $('names').addEventListener('input',e=>{const i=Number(e.target.dataset.i);if(isNaN(i))return;cfg.names[i]=e.target.value;save()});
-$('nMinus').addEventListener('click',()=>{cfg.gN=Math.max(2,clampN()-1);$('gN').value=cfg.gN;renderNames();save()});
-$('nPlus').addEventListener('click',()=>{cfg.gN=Math.min(30,clampN()+1);$('gN').value=cfg.gN;renderNames();save()});
-setMode(cfg.mode==='group'?'group':'solo');renderNames();
+$('nMinus').addEventListener('click',()=>{cfg.gN=Math.max(2,clampN()-1);$('gN').value=cfg.gN;renderNames();showTot();save()});
+$('nPlus').addEventListener('click',()=>{cfg.gN=Math.min(30,clampN()+1);$('gN').value=cfg.gN;renderNames();showTot();save()});
+setMode(cfg.mode==='group'?'group':'solo');renderNames();showTot();
 
 let ctx=null,node=null,hpf=null,bpf=null,stream=null,wake=null;
 let state='idle',phase='start',view='main',beepAt=0,osc=null,timer=null,missT=null,goShown=false,S=null;
@@ -288,7 +291,7 @@ $('beepBtn').addEventListener('click',async()=>{if(await initAudio())beep(ctx.cu
 function newSession(){
   const g=cfg.mode==='group';
   const names=g?Array.from({length:clampN()},(_,i)=>(cfg.names[i]||'').trim()||((i+1)+'번')):[''];
-  S={g,tot:Math.max(1,Math.round(g?cfg.tot:cfg.nTr)),k:0,players:names.map(n=>({name:n,t:[],fs:0}))};
+  S={g,tot:g?names.length*rnds():Math.max(1,Math.round(cfg.nTr)),k:0,players:names.map(n=>({name:n,t:[],fs:0}))};
 }
 // 지금 칠 사람: 기록된 타격 수(k) 순서대로 돌아감. 부정출발·못 들음이면 같은 사람이 다시 침
 const P=()=>S.players[S.k%S.players.length];
@@ -397,7 +400,7 @@ function M_set(cls,big,sub,isTxt,hint,cnt,nxt){
 }
 const who=()=>S.g?esc(P().name):'준비';
 const M={
-  start(){cfg.mode==='group'?M_set('','단체 측정',clampN()+'명 · 돌아가며 '+Math.max(1,Math.round(cfg.tot))+'회 · 눌러서 시작',true,'',''):M_set('','눌러서 시작','빨간색 + 삐 소리에 치세요',true,'','')},
+  start(){cfg.mode==='group'?M_set('','단체 측정',clampN()+'명 × '+rnds()+'회 = 총 '+clampN()*rnds()+'회 · 눌러서 시작',true,'',''):M_set('','눌러서 시작','빨간색 + 삐 소리에 치세요',true,'','')},
   ready(){M_set('wait',who(),S.g?'차례 · 준비':'',true,'누르면 일시정지')},
   wait(){M_set('wait',who(),S.g?'차례 · 준비':'',true,'누르면 일시정지')},
   go(){M_set('go','','',true,'')},
