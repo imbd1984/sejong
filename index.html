@@ -54,7 +54,7 @@ input[type=number]{font-size:19px;width:4.5em;background:var(--bg);color:var(--i
 </div>
 <section id="stage">
   <div id="status">감도를 맞춘 뒤 시작을 누르세요</div>
-  <div id="big" class="num">–<small>ms</small></div>
+  <div id="big" class="num">–<small>초</small></div>
   <div id="sub"></div>
   <button id="startBtn">테스트 시작</button>
 </section>
@@ -65,7 +65,7 @@ input[type=number]{font-size:19px;width:4.5em;background:var(--bg);color:var(--i
 .stats b{display:block;font-size:clamp(28px,8vw,44px);line-height:1.2}
 .stats span{font-size:16px;font-weight:600;color:var(--mute)}
 #trials{display:grid;gap:4px;margin:8px 0 4px}
-.tr{display:grid;grid-template-columns:2em minmax(0,1fr) 4.8em;align-items:center;gap:8px;font-size:18px}
+.tr{display:grid;grid-template-columns:2em minmax(0,1fr) 4em;align-items:center;gap:8px;font-size:18px}
 .tr i{display:block;height:20px;border-radius:4px;background:var(--ok)}
 .tr.best i{background:var(--warn)}
 .tr .v{text-align:right}
@@ -121,7 +121,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
     <label>결과 보여 주는 시간 <span><input type="number" id="rest" min="1" max="10" step="0.5"> 초</span></label>
     <label>소리 크기 <input type="range" id="vol" min="0.1" max="1" step="0.05" style="max-width:55%"></label>
     <label>테스트 화면도 빨갛게 깜빡이기 <input type="checkbox" id="flash" style="width:24px;height:24px"></label>
-    <label>최소 인정 반응 <span><input type="number" id="minRt" min="100" max="300" step="10"> ms</span></label>
+    <label>최소 인정 반응 <span><input type="number" id="minRt" min="0.1" max="0.3" step="0.01"> 초</span></label>
     <p class="note">신호 전에 친 타격은 부정출발로 처리하고 다시 합니다. 삐 소리가 끝나기 전 구간(최소 인정 반응 시간 안쪽)의 소리는 타격으로 보지 않습니다.</p>
   </div>
 </details>
@@ -145,7 +145,8 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 .mtop div{display:flex;gap:8px}
 .mtop button{background:rgba(0,0,0,.3);border:0;color:#fff;font-size:20px;font-weight:700;min-height:56px;padding:8px 18px}
 #mCnt{font-size:min(11vw,9vh,72px);font-weight:800;line-height:1}
-#mBig{font-size:min(40vw,48vh);line-height:.95;font-weight:800;letter-spacing:-.02em}
+#mBig{font-size:min(31vw,46vh);line-height:.95;font-weight:800;letter-spacing:-.02em}
+#mBig.num{white-space:nowrap}
 #mBig small{font-size:.25em;margin-left:.08em}
 #mBig.txt{font-family:"IBM Plex Sans KR",system-ui,sans-serif;font-size:min(21vw,24vh);font-weight:700;word-break:keep-all;letter-spacing:0}
 #mSub{font-size:min(7.5vw,6.5vh);font-weight:700;margin-top:.5em;min-height:1.3em;line-height:1.25;word-break:keep-all}
@@ -165,8 +166,9 @@ const store={get(k,d){try{const v=localStorage.getItem('kendoRT.'+k);return v==n
 const cfg=Object.assign({th:0.25,bth:0.04,hp:true,dMin:1.5,dMax:4,nTr:10,rest:2.5,vol:0.9,flash:false,minRt:150},store.get('cfg',{}));
 if(cfg.minRt<150)cfg.minRt=150;
 const fields=['th','bth','hp','dMin','dMax','nTr','rest','vol','flash','minRt'];
-for(const k of fields){const el=$(k);if(el.type==='checkbox')el.checked=cfg[k];else el.value=cfg[k];
-  el.addEventListener('input',()=>{cfg[k]=el.type==='checkbox'?el.checked:Number(el.value);store.set('cfg',cfg);applyCfg()})}
+const sc=k=>k==='minRt'?1000:1;
+for(const k of fields){const el=$(k);if(el.type==='checkbox')el.checked=cfg[k];else el.value=cfg[k]/sc(k);
+  el.addEventListener('input',()=>{cfg[k]=el.type==='checkbox'?el.checked:Number(el.value)*sc(k);store.set('cfg',cfg);applyCfg()})}
 
 let ctx=null,node=null,hpf=null,bpf=null,stream=null,wake=null;
 let state='idle',view='test',beepAt=0,osc=null,timer=null,missT=null,goShown=false;
@@ -197,7 +199,7 @@ function applyCfg(){
   if(node)node.port.postMessage({th:cfg.th,bth:cfg.bth});
   if(hpf)hpf.frequency.value=cfg.hp?900:10;
 }
-function showLat(){$('latInfo').textContent=lats.length?'기기 지연: 약 '+Math.round(median(lats)*1000)+' ms (매번 삐 소리를 마이크로 감지해 자동 보정)':'기기 지연: 아직 측정 전 (테스트를 한 번 돌리면 자동 측정)'}
+function showLat(){$('latInfo').textContent=lats.length?'기기 지연: 약 '+median(lats).toFixed(2)+'초 (매번 삐 소리를 마이크로 감지해 자동 보정)':'기기 지연: 아직 측정 전 (테스트를 한 번 돌리면 자동 측정)'}
 applyCfg();showLat();
 
 async function initAudio(){
@@ -237,16 +239,17 @@ function showPerm(st,e){
 }
 
 // ---------- 화면별 표시 ----------
-const fmt=ms=>Math.round(ms)+'<small>ms</small>';
+const sec=ms=>(ms/1000).toFixed(2);
+const fmt=ms=>sec(ms)+'<small>초</small>';
 const T={
   idle(msg,cls){$('status').textContent=msg;$('stage').className=cls||'';setBtn(false)},
-  ready(){$('status').textContent='자세를 잡으세요';$('stage').className='';$('big').innerHTML='–<small>ms</small>';$('sub').textContent='';setBtn(true)},
+  ready(){$('status').textContent='자세를 잡으세요';$('stage').className='';$('big').innerHTML='–<small>초</small>';$('sub').textContent='';setBtn(true)},
   wait(){$('status').textContent='준비…';$('stage').className=''},
   go(){$('status').textContent='치세요!';$('stage').className=cfg.flash?'go':''},
   hit(rt){$('stage').className='';$('status').textContent='타격 감지';$('big').innerHTML=fmt(rt);$('sub').textContent=trials.length+' / '+cfg.nTr+'회'},
   fs(){$('stage').className='bad';$('status').textContent='부정출발 — 신호를 기다리세요'},
   miss(){$('stage').className='bad';$('status').textContent='타격음이 안 들렸어요 — 감도를 확인하세요'},
-  done(s){$('stage').className='';$('status').textContent='세트 완료';$('sub').textContent='평균 '+Math.round(s.avg)+'ms · 최고 '+Math.round(s.best)+'ms';setBtn(false)}
+  done(s){$('stage').className='';$('status').textContent='세트 완료';$('sub').textContent='평균 '+sec(s.avg)+'초 · 최고 '+sec(s.best)+'초';setBtn(false)}
 };
 function setBtn(run){$('startBtn').textContent=run?'중지':'테스트 시작';$('startBtn').classList.toggle('stop',run)}
 const mv=$('mainV');
@@ -256,10 +259,10 @@ const M={
   ready(){M_set('wait','준비','',true,'누르면 일시정지')},
   wait(){M_set('wait','준비','',true,'누르면 일시정지')},
   go(){M_set('go','','',true,'')},
-  hit(rt){const s=calc();M_set('',fmt(rt),trials.length>1?'평균 '+Math.round(s.avg)+' · 최고 '+Math.round(s.best):'',false,'누르면 일시정지')},
+  hit(rt){const s=calc();M_set('',fmt(rt),trials.length>1?'평균 '+sec(s.avg)+' · 최고 '+sec(s.best)+'초':'',false,'누르면 일시정지')},
   fs(){M_set('fs','부정출발','신호를 기다리세요',true,'')},
   miss(){M_set('fs','못 들음','테스트 화면에서 감도 확인',true,'')},
-  done(s){M_set('',fmt(s.avg),'평균 · 최고 '+Math.round(s.best)+' · 부정 '+falseStarts,false,'눌러서 다시 시작');$('mCnt').textContent='완료'}
+  done(s){M_set('',fmt(s.avg),'평균 · 최고 '+sec(s.best)+'초 · 부정 '+falseStarts,false,'눌러서 다시 시작');$('mCnt').textContent='완료'}
 };
 const ui=()=>view==='main'?M:T;
 
@@ -392,22 +395,22 @@ function calc(){
 }
 function render(){
   const s=calc(),n=trials.length;
-  $('sAvg').textContent=n?Math.round(s.avg):'–';
-  $('sBest').textContent=n?Math.round(s.best):'–';
-  $('sSd').textContent=n>1?Math.round(s.sd):'–';
+  $('sAvg').textContent=n?sec(s.avg):'–';
+  $('sBest').textContent=n?sec(s.best):'–';
+  $('sSd').textContent=n>1?sec(s.sd):'–';
   $('sCnt').textContent=n+'·'+falseStarts;
   const mx=Math.max(400,...trials);
-  $('trials').innerHTML=trials.map((t,i)=>`<div class="tr${t===s.best?' best':''}"><span class="num">${i+1}</span><i style="width:${t/mx*100}%"></i><span class="v num">${Math.round(t)} ms</span></div>`).join('');
+  $('trials').innerHTML=trials.map((t,i)=>`<div class="tr${t===s.best?' best':''}"><span class="num">${i+1}</span><i style="width:${t/mx*100}%"></i><span class="v num">${sec(t)}초</span></div>`).join('');
 }
 function renderHist(){
   const h=store.get('hist',[]);
-  $('hist').innerHTML=h.length?h.map(r=>`<div><span>${String(r.d).replace(/[<>&]/g,'')}</span><span class="num">평균 ${Number(r.avg)} · 최고 ${Number(r.best)} ms (${Number(r.n)}회, 부정 ${Number(r.fs)})</span></div>`).join(''):'<p class="note">아직 기록이 없습니다.</p>';
+  $('hist').innerHTML=h.length?h.map(r=>`<div><span>${String(r.d).replace(/[<>&]/g,'')}</span><span class="num">평균 ${sec(Number(r.avg))} · 최고 ${sec(Number(r.best))}초 (${Number(r.n)}회, 부정 ${Number(r.fs)})</span></div>`).join(''):'<p class="note">아직 기록이 없습니다.</p>';
 }
 renderHist();render();
-$('resetBtn').addEventListener('click',()=>{trials=[];falseStarts=0;render();$('big').innerHTML='–<small>ms</small>';$('sub').textContent=''});
+$('resetBtn').addEventListener('click',()=>{trials=[];falseStarts=0;render();$('big').innerHTML='–<small>초</small>';$('sub').textContent=''});
 $('copyBtn').addEventListener('click',async()=>{
   const s=calc();
-  const txt='검도 반응속도 '+trials.length+'회\n'+trials.map((t,i)=>(i+1)+'. '+Math.round(t)+'ms').join('\n')+'\n평균 '+Math.round(s.avg)+'ms / 최고 '+Math.round(s.best)+'ms / 편차 ±'+Math.round(s.sd)+'ms / 부정출발 '+falseStarts;
+  const txt='검도 반응속도 '+trials.length+'회\n'+trials.map((t,i)=>(i+1)+'. '+sec(t)+'초').join('\n')+'\n평균 '+sec(s.avg)+'초 / 최고 '+sec(s.best)+'초 / 편차 ±'+sec(s.sd)+'초 / 부정출발 '+falseStarts;
   try{await navigator.clipboard.writeText(txt);$('copyMsg').textContent='복사됨'}catch(e){$('copyMsg').textContent='복사 실패'}
 });
 document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&state!=='idle'){try{wake=await navigator.wakeLock.request('screen')}catch(e){}}});
