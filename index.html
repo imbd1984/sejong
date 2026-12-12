@@ -66,8 +66,9 @@ h2{font-size:22px;margin:0 0 10px}
   </div>
   <div id="groupBox">
     <div class="line"><span>인원 수</span><span class="step"><button id="nMinus" aria-label="한 명 줄이기">−</button><input type="number" id="gN" min="2" max="30"><button id="nPlus" aria-label="한 명 늘리기">+</button></span></div>
-    <div class="line"><span>1인당 횟수</span><span><input type="number" id="per" min="1" max="20"> 회</span></div>
-    <p class="note" style="margin-top:12px">이름을 적으면 그 순서대로 화면에 이름이 뜹니다. 평균이 빠른 순서로 순위를 매깁니다.</p>
+    <div class="line"><span>전체 횟수</span><span><input type="number" id="tot" min="1" max="300"> 회</span></div>
+    <div class="line"><span>교대 시간</span><span><input type="number" id="swap" min="1" max="15" step="0.5"> 초</span></div>
+    <p class="note" style="margin-top:12px">적은 순서대로 한 명씩 돌아가며 칩니다. 치기 전에 그 사람 이름이 뜨고, 결과 화면에 다음 사람 이름이 나옵니다. 마지막에 평균이 빠른 순서로 순위를 매깁니다.</p>
     <div id="names"></div>
   </div>
 </section>
@@ -157,13 +158,13 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const fsOK=!!(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen);
 const isFs=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
 const store={get(k,d){try{const v=localStorage.getItem('kendoRT.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('kendoRT.'+k,JSON.stringify(v))}catch(e){}}};
-const cfg=Object.assign({mode:'solo',th:0.25,bth:0.04,hp:true,dMin:1.5,dMax:4,nTr:10,gN:4,per:3,names:[],rest:2.5,vol:0.9,minRt:150},store.get('cfg',{}));
+const cfg=Object.assign({mode:'solo',th:0.25,bth:0.04,hp:true,dMin:1.5,dMax:4,nTr:10,gN:4,tot:12,swap:3,names:[],rest:2.5,vol:0.9,minRt:150},store.get('cfg',{}));
 if(cfg.minRt<150)cfg.minRt=150;
 if(!Array.isArray(cfg.names))cfg.names=[];
 const save=()=>store.set('cfg',cfg);
 
 // ---------- 설정 화면 ----------
-const fields=['th','bth','hp','dMin','dMax','nTr','gN','per','rest','vol','minRt'];
+const fields=['th','bth','hp','dMin','dMax','nTr','gN','tot','swap','rest','vol','minRt'];
 const sc=k=>k==='minRt'?1000:1;
 for(const k of fields){const el=$(k);if(el.type==='checkbox')el.checked=cfg[k];else el.value=cfg[k]/sc(k);
   el.addEventListener('input',()=>{const v=el.type==='checkbox'?el.checked:Number(el.value)*sc(k);if(el.type!=='checkbox'&&!isFinite(v))return;cfg[k]=v;if(k==='gN')renderNames();save();applyCfg()})}
@@ -259,9 +260,12 @@ $('beepBtn').addEventListener('click',async()=>{if(await initAudio())beep(ctx.cu
 function newSession(){
   const g=cfg.mode==='group';
   const names=g?Array.from({length:clampN()},(_,i)=>(cfg.names[i]||'').trim()||((i+1)+'번')):[''];
-  S={g,per:g?Math.max(1,Math.round(cfg.per)):Math.max(1,Math.round(cfg.nTr)),pi:0,players:names.map(n=>({name:n,t:[],fs:0}))};
+  S={g,tot:Math.max(1,Math.round(g?cfg.tot:cfg.nTr)),k:0,players:names.map(n=>({name:n,t:[],fs:0}))};
 }
-const P=()=>S.players[S.pi];
+// 지금 칠 사람: 기록된 타격 수(k) 순서대로 돌아감. 부정출발·못 들음이면 같은 사람이 다시 침
+const P=()=>S.players[S.k%S.players.length];
+const nextP=()=>S.players[(S.k)%S.players.length];
+const restMs=()=>(S&&S.g?Math.max(cfg.swap,cfg.rest):cfg.rest)*1000;
 const avgOf=t=>t.reduce((a,b)=>a+b,0)/t.length;
 
 function onMsg(e){
@@ -278,9 +282,9 @@ function onMsg(e){
   if(m.type==='hit'){
     const rt=m.rt*1000;
     if(rt<cfg.minRt){falseStart();return}
-    P().t.push(rt);
-    M.hit(rt);
-    next(cfg.rest*1000);
+    const me=P();me.t.push(rt);S.k++;
+    M.hit(rt,me);
+    next(restMs());
   }
 }
 function beep(at,vol){
@@ -309,7 +313,7 @@ function trial(){
   const target=perfAt(beepAt);
   const tick=()=>{if(state!=='wait'||goShown)return;if(performance.now()>=target-8)showGo();else requestAnimationFrame(tick)};
   requestAnimationFrame(tick);
-  missT=setTimeout(()=>{if(state!=='wait')return;M.miss();next(cfg.rest*1000)},(d+2.5)*1000);
+  missT=setTimeout(()=>{if(state!=='wait')return;M.miss();next(restMs())},(d+2.5)*1000);
 }
 function falseStart(){
   try{osc.stop()}catch(e){}
@@ -321,15 +325,11 @@ function next(ms){
   state='cool';
   if(node)node.port.postMessage({mode:0});
   clearTimeout(timer);clearTimeout(missT);
-  timer=setTimeout(()=>{if(state!=='cool')return;if(P().t.length>=S.per)advance();else trial()},ms);
-}
-function advance(){
-  if(S.pi<S.players.length-1){halt();S.pi++;phase='turn';M.turn()}
-  else finish();
+  timer=setTimeout(()=>{if(state!=='cool')return;if(S.k>=S.tot)finish();else trial()},ms);
 }
 async function run(){
   if(!(await initAudio()))return;
-  if(P().t.length>=S.per){advance();return}
+  if(S.k>=S.tot){finish();return}
   phase='run';state='cool';
   M.ready();
   try{wake=await navigator.wakeLock.request('screen')}catch(e){}
@@ -352,7 +352,7 @@ function finish(){
   const h=store.get('hist',[]),d=new Date(),p=n=>String(n).padStart(2,'0');
   const ds=d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes());
   if(S.g){const r=ranking();if(r[0].n)h.unshift({d:ds,g:true,w:r[0].name,avg:Math.round(r[0].avg),n:S.players.length})}
-  else{const t=P().t;if(t.length)h.unshift({d:ds,avg:Math.round(avgOf(t)),best:Math.round(Math.min(...t)),n:t.length,fs:P().fs})}
+  else{const p0=S.players[0],t=p0.t;if(t.length)h.unshift({d:ds,avg:Math.round(avgOf(t)),best:Math.round(Math.min(...t)),n:t.length,fs:p0.fs})}
   store.set('hist',h.slice(0,50));renderHist();
 }
 
@@ -364,22 +364,21 @@ function M_set(cls,big,sub,isTxt,hint,cnt){
   $('fsBtn').hidden=!fsOK||state!=='idle';
   $('mBig').innerHTML=big;$('mBig').className=isTxt?'txt':'num';
   $('mSub').textContent=sub||'';$('mHint').textContent=hint||'';
-  $('mCnt').textContent=cnt==null?(S&&phase!=='start'&&phase!=='turn'?P().t.length+' / '+S.per:''):cnt;
+  $('mCnt').textContent=cnt==null?(S&&phase!=='start'?S.k+' / '+S.tot:''):cnt;
 }
 const who=()=>S.g?esc(P().name):'준비';
 const M={
-  start(){cfg.mode==='group'?M_set('','단체 측정',clampN()+'명 · 1인당 '+Math.max(1,Math.round(cfg.per))+'회 · 눌러서 시작',true,'',''):M_set('','눌러서 시작','빨간색 + 삐 소리에 치세요',true,'','')},
-  turn(){M_set('',esc(P().name),(S.pi+1)+'번째 / '+S.players.length+'명 · 준비되면 누르세요',true,'','')},
+  start(){cfg.mode==='group'?M_set('','단체 측정',clampN()+'명 · 돌아가며 '+Math.max(1,Math.round(cfg.tot))+'회 · 눌러서 시작',true,'',''):M_set('','눌러서 시작','빨간색 + 삐 소리에 치세요',true,'','')},
   ready(){M_set('wait',who(),S.g?'준비':'',true,'누르면 일시정지')},
   wait(){M_set('wait',who(),S.g?'준비':'',true,'누르면 일시정지')},
   go(){M_set('go','','',true,'')},
-  hit(rt){const t=P().t;M_set('',fmt(rt),S.g?P().name+' · '+t.length+'/'+S.per:(t.length>1?'평균 '+sec(avgOf(t))+' · 최고 '+sec(Math.min(...t))+'초':''),false,'누르면 일시정지')},
-  fs(){M_set('fs','부정출발','신호를 기다리세요',true,'')},
-  miss(){M_set('fs','못 들음','설정 화면에서 감도 확인',true,'')},
+  hit(rt,me){const t=me.t;M_set('',fmt(rt),S.g?me.name+(S.k<S.tot?' → 다음: '+nextP().name:''):(t.length>1?'평균 '+sec(avgOf(t))+' · 최고 '+sec(Math.min(...t))+'초':''),false,'누르면 일시정지')},
+  fs(){M_set('fs','부정출발',S.g?P().name+' 다시':'신호를 기다리세요',true,'')},
+  miss(){M_set('fs','못 들음',S.g?P().name+' 다시 · 감도 확인':'설정 화면에서 감도 확인',true,'')},
   paused(){M_set('','일시정지','누르면 이어서 합니다',true,'')},
   done(){
-    if(!S.g){const t=P().t;if(!t.length){M_set('','기록 없음','눌러서 다시 시작',true,'','완료');return}
-      M_set('',fmt(avgOf(t)),'평균 · 최고 '+sec(Math.min(...t))+'초 · 부정 '+P().fs,false,'눌러서 다시 시작','완료');return}
+    if(!S.g){const t=S.players[0].t;if(!t.length){M_set('','기록 없음','눌러서 다시 시작',true,'','완료');return}
+      M_set('',fmt(avgOf(t)),'평균 · 최고 '+sec(Math.min(...t))+'초 · 부정 '+S.players[0].fs,false,'눌러서 다시 시작','완료');return}
     M_set('rank','','',true,'눌러서 다시 시작','');
     $('mBig').hidden=true;$('mSub').hidden=true;$('mRank').hidden=false;
     $('mRank').innerHTML='<h3>순위</h3>'+ranking().map((r,i)=>`<div class="rk r${i+1}"><b>${i+1}</b><span>${esc(r.name)}<small>${r.n?'최고 '+sec(r.best)+'초 · '+r.n+'회':'기록 없음'}${r.fs?' · 부정 '+r.fs:''}</small></span><b>${r.n?sec(r.avg)+'초':'–'}</b></div>`).join('');
@@ -391,7 +390,6 @@ mv.addEventListener('click',async()=>{
   if(phase==='start'||phase==='done'){
     if(!(await initAudio()))return;
     newSession();
-    if(S.g){phase='turn';M.turn();return}
   }
   run();
 });
