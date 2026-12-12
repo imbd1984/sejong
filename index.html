@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>검도 반응속도 측정기</title>
 <meta name="claude:search" content="검도 타격대 옆에 두고 쓰는 반응속도 측정기. 화면이 초록에서 빨강으로 바뀌며 삐 소리가 나면 타격대를 치고, 마이크로 타격음을 들어 반응 시간을 초 단위로 크게 보여 줍니다. 혼자 하는 기본 모드와 이름을 입력해 차례로 치고 순위를 매기는 단체 모드가 있습니다.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#101a3a">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&family=Red+Hat+Display:wght@800&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#101a3a;--panel:#18244d;--line:#2b3a6e;--ink:#f3f1ea;--mute:#a9b1cf;--acc:#e8452c;--ok:#4fc1c6;--warn:#f7e463;--green:#1f9d55;--red:#e0262b}
@@ -117,7 +123,13 @@ details[open]{padding-bottom:14px}
   <summary>지난 기록</summary>
   <div id="hist"></div>
 </details>
-<p class="note" style="text-align:center">버전 12-12 · 최고 기록 순위 · 정확도 개선</p>
+<section class="card" id="offCard">
+  <h2>오프라인 사용</h2>
+  <p class="note" id="offInfo">오프라인 저장을 준비하는 중…</p>
+  <button id="installBtn" hidden style="width:100%;min-height:60px;font-size:21px">홈 화면에 앱으로 설치</button>
+  <p class="note" id="installTip" style="margin-top:10px">설치 버튼이 안 보이면 크롬 메뉴(⋮)에서 '홈 화면에 추가'나 '앱 설치'를 누르세요.</p>
+</section>
+<p class="note" style="text-align:center">버전 12-12 · 오프라인 지원</p>
 
 <style>
 .go-bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%)}
@@ -467,6 +479,24 @@ function renderHist(){
     :`<div><span>${esc(r.d)}</span><span class="num">평균 ${sec(Number(r.avg))} · 최고 ${sec(Number(r.best))}초 (${Number(r.n)}회)</span></div>`).join(''):'<p class="note">아직 기록이 없습니다.</p>';
 }
 renderHist();renderDiag();
+// ---------- 오프라인: 한 번 열면 페이지·글꼴을 휴대폰에 저장 ----------
+async function setupOffline(){
+  if(!('serviceWorker' in navigator)){$('offInfo').textContent='이 브라우저는 오프라인 저장을 지원하지 않아요.';return}
+  try{
+    await navigator.serviceWorker.register('sw.js');
+    await navigator.serviceWorker.ready;
+    // 처음 열 때 받은 글꼴 파일도 함께 저장
+    const urls=performance.getEntriesByType('resource').map(e=>e.name).filter(u=>/^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(u));
+    const c=await caches.open('kendo-v1');
+    await Promise.all(urls.map(u=>c.add(new Request(u,{mode:'cors'})).catch(()=>{})));
+    $('offInfo').textContent='준비 완료. 이제 인터넷 없이도 이 주소나 홈 화면 아이콘으로 열 수 있어요. 설정과 기록도 휴대폰에 저장됩니다.';
+  }catch(e){$('offInfo').textContent='오프라인 저장을 하지 못했어요: '+(e.message||e.name)}
+}
+let instEvt=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEvt=e;$('installBtn').hidden=false;$('installTip').hidden=true});
+$('installBtn').addEventListener('click',async()=>{if(!instEvt)return;instEvt.prompt();try{await instEvt.userChoice}catch(e){}instEvt=null;$('installBtn').hidden=true});
+window.addEventListener('appinstalled',()=>{$('installBtn').hidden=true;$('installTip').textContent='설치 완료. 홈 화면의 아이콘으로 여세요.';$('installTip').hidden=false});
+if(document.readyState==='complete')setupOffline();else window.addEventListener('load',setupOffline);
 const route=()=>setView(location.hash==='#setup'?'setup':'main');
 window.addEventListener('hashchange',route);route();
 document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&state!=='idle'){try{wake=await navigator.wakeLock.request('screen')}catch(e){}}});
