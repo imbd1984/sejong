@@ -69,7 +69,7 @@ h2{font-size:22px;margin:0 0 10px}
     <div class="line"><span>1인당 횟수</span><span><input type="number" id="rounds" min="1" max="50"> 회</span></div>
     <div class="line"><span>전체</span><span class="num" id="totInfo" style="font-size:22px"></span></div>
     <div class="line"><span>교대 시간</span><span><input type="number" id="swap" min="1" max="15" step="0.5"> 초</span></div>
-    <p class="note" style="margin-top:12px">적은 순서대로 한 명씩 돌아가며 칩니다. 치기 전에 그 사람 이름이 뜨고, 결과 화면에 다음 사람 이름이 나옵니다. 마지막에 평균이 빠른 순서로 순위를 매깁니다.</p>
+    <p class="note" style="margin-top:12px">적은 순서대로 한 명씩 돌아가며 칩니다. 치기 전에 그 사람 이름이 뜨고, 결과 화면에 다음 사람 이름이 나옵니다. 마지막에 가장 빠른 한 번의 기록으로 순위를 매깁니다.</p>
     <div id="names"></div>
   </div>
 </section>
@@ -92,7 +92,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 details{background:var(--panel);border-radius:18px;padding:4px 18px;margin-bottom:14px}
 summary{cursor:pointer;min-height:58px;display:flex;align-items:center;font-weight:700;font-size:21px}
 details[open]{padding-bottom:14px}
-#hist div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:8px 0;flex-wrap:wrap;font-size:16px}
+#hist div,#diag div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:8px 0;flex-wrap:wrap;font-size:16px}
 </style>
 <details>
   <summary>고급 설정</summary>
@@ -100,7 +100,8 @@ details[open]{padding-bottom:14px}
   <div class="line"><span>결과 보여 주는 시간</span><span><input type="number" id="rest" min="1" max="10" step="0.5"> 초</span></div>
   <div class="line"><span>소리 크기</span><input type="range" id="vol" min="0.1" max="1" step="0.05" style="max-width:55%" aria-label="소리 크기"></div>
   <div class="line"><span>최소 인정 반응</span><span><input type="number" id="minRt" min="0.1" max="0.3" step="0.01"> 초</span></div>
-  <div class="line"><span>발구름 소리 줄이기</span><input type="checkbox" id="hp" style="width:28px;height:28px"></div>
+  <div class="line"><span>잡음 줄이기</span><select id="hpl" style="font:inherit;font-size:19px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px;min-height:52px"><option value="0">끔</option><option value="1">보통 (발구름)</option><option value="2">강 (기합·발구름)</option></select></div>
+  <p class="note">기합 소리가 타격으로 잡히면 '강'으로 바꾸세요. 대신 둔탁한 타격음은 덜 잡힐 수 있으니 타격음 기준을 다시 맞추세요.</p>
   <p class="note" style="margin-top:14px">삐 소리 인식: 아래 버튼으로 삐 소리를 내서 빨간 선을 넘는지 확인하세요.</p>
   <div class="meter"><div class="f" id="bFill"></div><div class="t" id="bTh"></div></div>
   <div class="line"><span>삐 소리 인식 기준 <span class="num" id="bthVal"></span></span><button id="beepBtn">삐 소리 내 보기</button></div>
@@ -108,10 +109,15 @@ details[open]{padding-bottom:14px}
   <p class="note" id="latInfo" style="margin-top:10px"></p>
 </details>
 <details>
+  <summary>측정 진단</summary>
+  <p class="note">최근 측정마다 삐 소리를 마이크로 제대로 잡았는지 보여 줍니다. '못 잡음'이 자주 나오면 고급 설정에서 삐 소리 인식 기준을 낮추세요.</p>
+  <div id="diag"></div>
+</details>
+<details>
   <summary>지난 기록</summary>
   <div id="hist"></div>
 </details>
-<p class="note" style="text-align:center">버전 12-12 · 인원 × 1인당 횟수</p>
+<p class="note" style="text-align:center">버전 12-12 · 최고 기록 순위 · 정확도 개선</p>
 
 <style>
 .go-bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%)}
@@ -187,16 +193,17 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const fsOK=!!(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen);
 const isFs=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
 const store={get(k,d){try{const v=localStorage.getItem('kendoRT.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('kendoRT.'+k,JSON.stringify(v))}catch(e){}}};
-const cfg=Object.assign({mode:'solo',th:0.25,bth:0.04,hp:true,dMin:1.5,dMax:4,nTr:10,gN:4,rounds:3,swap:3,names:[],rest:2.5,vol:0.9,minRt:150},store.get('cfg',{}));
+const cfg=Object.assign({mode:'solo',th:0.25,bth:0.04,hpl:1,dMin:1.5,dMax:4,nTr:10,gN:4,rounds:3,swap:3,names:[],rest:2.5,vol:0.9,minRt:150},store.get('cfg',{}));
 if(cfg.minRt<150)cfg.minRt=150;
+if(cfg.hpl==null)cfg.hpl=cfg.hp===false?0:1;
 if(!Array.isArray(cfg.names))cfg.names=[];
 const save=()=>store.set('cfg',cfg);
 
 // ---------- 설정 화면 ----------
-const fields=['th','bth','hp','dMin','dMax','nTr','gN','rounds','swap','rest','vol','minRt'];
+const fields=['th','bth','hpl','dMin','dMax','nTr','gN','rounds','swap','rest','vol','minRt'];
 const sc=k=>k==='minRt'?1000:1;
 for(const k of fields){const el=$(k);if(el.type==='checkbox')el.checked=cfg[k];else el.value=cfg[k]/sc(k);
-  el.addEventListener('input',()=>{const v=el.type==='checkbox'?el.checked:Number(el.value)*sc(k);if(el.type!=='checkbox'&&!isFinite(v))return;cfg[k]=v;if(k==='gN')renderNames();save();applyCfg();showTot()})}
+  el.addEventListener(el.tagName==='SELECT'?'change':'input',()=>{const v=el.type==='checkbox'?el.checked:Number(el.value)*sc(k);if(el.type!=='checkbox'&&!isFinite(v))return;cfg[k]=v;if(k==='gN')renderNames();save();applyCfg();showTot()})}
 function setMode(m){cfg.mode=m;save();$('mSolo').setAttribute('aria-pressed',m==='solo');$('mGroup').setAttribute('aria-pressed',m==='group');$('soloBox').hidden=m!=='solo';$('groupBox').hidden=m!=='group'}
 $('mSolo').addEventListener('click',()=>setMode('solo'));
 $('mGroup').addEventListener('click',()=>setMode('group'));
@@ -214,19 +221,19 @@ setMode(cfg.mode==='group'?'group':'solo');renderNames();showTot();
 
 let ctx=null,node=null,hpf=null,bpf=null,stream=null,wake=null;
 let state='idle',phase='start',view='main',beepAt=0,osc=null,timer=null,missT=null,goShown=false,S=null;
-let lats=store.get('lats',[]);
+let lats=store.get('lats',[]),diag=store.get('diag',[]),lastBeep=null;
 
 // 입력0: 저음 차단된 소리(타격 감지), 입력1: 2kHz 대역만 통과(삐 소리 감지)
 // mode 1: 신호 전(소리 나면 부정출발) → 2: 삐 소리 도착 대기 → 3: 삐 소리 끝난 뒤 타격 대기
 const WORKLET=`class D extends AudioWorkletProcessor{
-constructor(){super();this.mode=0;this.th=.25;this.bth=.04;this.beepAt=0;this.ign=.15;this.win=.6;this.fb=.15;this.bT=0;this.n=0;this.pk=0;this.bpk=0;
+constructor(){super();this.mode=0;this.th=.25;this.bth=.04;this.beepAt=0;this.ign=.15;this.win=.6;this.fb=.15;this.bT=0;this.n=0;this.pk=0;this.bpk=0;this.be=0;this.bc=0;this.bs=0;this.ba=1/(0.0006*sampleRate);
 this.port.onmessage=e=>Object.assign(this,e.data)}
 process(ins){const a=ins[0]&&ins[0][0],b=ins[1]&&ins[1][0];if(!a)return true;const f0=currentFrame,sr=sampleRate;
-for(let i=0;i<a.length;i++){const v=a[i]<0?-a[i]:a[i],w=b?(b[i]<0?-b[i]:b[i]):0;if(v>this.pk)this.pk=v;if(w>this.bpk)this.bpk=w;
+for(let i=0;i<a.length;i++){const v=a[i]<0?-a[i]:a[i],w=b?(b[i]<0?-b[i]:b[i]):0;if(v>this.pk)this.pk=v;if(w>this.bpk)this.bpk=w;this.be+=(w*w-this.be)*this.ba;
 if(!this.mode)continue;const t=(f0+i)/sr;
-if(this.mode===1){if(t<this.beepAt){if(v>=this.th){this.mode=0;this.port.postMessage({type:'false',t:t})}continue}this.mode=2}
-if(this.mode===2){if(w>=this.bth){this.bT=t;this.mode=3;this.port.postMessage({type:'beep',t:t,lat:t-this.beepAt})}
-else if(t>this.beepAt+this.win){this.bT=this.beepAt+this.fb;this.mode=3;this.port.postMessage({type:'beep',t:this.bT,miss:true})}}
+if(this.mode===1){this.bc=0;if(t<this.beepAt){if(v>=this.th){this.mode=0;this.port.postMessage({type:'false',t:t})}continue}this.mode=2}
+if(this.mode===2){if(Math.sqrt(this.be)>=this.bth*0.6){if(!this.bc)this.bs=t;this.bc++;if(this.bc>=sr*.005){this.bT=this.bs;this.mode=3;this.port.postMessage({type:'beep',t:this.bs,lat:this.bs-this.beepAt})}}else this.bc=0;
+if(this.mode===2&&t>this.beepAt+this.win){this.bT=this.beepAt+this.fb;this.mode=3;this.port.postMessage({type:'beep',t:this.bT,miss:true})}}
 else if(this.mode===3){if(t>=this.bT+this.ign&&v>=this.th){this.mode=0;this.port.postMessage({type:'hit',t:t,rt:t-this.bT})}}}
 this.n+=a.length;if(this.n>=sr*.04){this.port.postMessage({type:'lvl',p:this.pk,b:this.bpk});this.pk=0;this.bpk=0;this.n=0}
 return true}}
@@ -240,7 +247,7 @@ function applyCfg(){
   $('mTh').style.left=Math.min(cfg.th,1)*100+'%';
   $('bTh').style.left=Math.min(cfg.bth*2,1)*100+'%';
   if(node)node.port.postMessage({th:cfg.th,bth:cfg.bth});
-  if(hpf)hpf.frequency.value=cfg.hp?900:10;
+  if(hpf)hpf.frequency.value=[10,900,2500][cfg.hpl]||900;
 }
 function showLat(){$('latInfo').textContent=lats.length?'기기 지연 약 '+median(lats).toFixed(2)+'초 (측정 때마다 자동으로 빼고 계산)':'기기 지연은 측정할 때 자동으로 재서 빼고 계산합니다.'}
 applyCfg();showLat();
@@ -254,10 +261,11 @@ async function initAudio(){
     await ctx.audioWorklet.addModule(url);
     const src=ctx.createMediaStreamSource(stream);
     hpf=ctx.createBiquadFilter();hpf.type='highpass';
+    const nt=ctx.createBiquadFilter();nt.type='notch';nt.frequency.value=2000;nt.Q.value=1;
     bpf=ctx.createBiquadFilter();bpf.type='bandpass';bpf.frequency.value=2000;bpf.Q.value=8;
     node=new AudioWorkletNode(ctx,'det',{numberOfInputs:2,numberOfOutputs:1});
     const mute=ctx.createGain();mute.gain.value=0;
-    src.connect(hpf).connect(node,0,0);
+    src.connect(hpf).connect(nt).connect(node,0,0);
     src.connect(bpf).connect(node,0,1);
     node.connect(mute).connect(ctx.destination);
     node.port.onmessage=onMsg;
@@ -308,21 +316,23 @@ function onMsg(e){
   if(state!=='wait')return;
   if(m.type==='false'){falseStart();return}
   if(m.type==='beep'){
+    lastBeep=m.miss?null:m.lat;
     if(!m.miss&&m.lat>=0&&m.lat<0.6){lats.push(m.lat);lats=lats.slice(-9);store.set('lats',lats);showLat()}
     showGo();return}
   if(m.type==='hit'){
     const rt=m.rt*1000;
     if(rt<cfg.minRt){falseStart();return}
     const me=P();me.t.push(rt);S.k++;
-    M.hit(rt,me);
+    diag.unshift({rt:Math.round(rt),lat:lastBeep==null?null:Math.round(lastBeep*1000),n:me.name});diag=diag.slice(0,30);store.set('diag',diag);renderDiag();
+    M.hit(rt,me,lastBeep==null);
     next(restMs());
   }
 }
 function beep(at,vol){
   const o=ctx.createOscillator(),g=ctx.createGain();
-  o.type='square';o.frequency.value=2000;
-  g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(vol*0.5,at+0.002);
-  g.gain.setValueAtTime(vol*0.5,at+0.08);g.gain.linearRampToValueAtTime(0,at+0.09);
+  o.type='sine';o.frequency.value=2000;
+  g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(vol,at+0.002);
+  g.gain.setValueAtTime(vol,at+0.08);g.gain.linearRampToValueAtTime(0,at+0.09);
   o.connect(g).connect(ctx.destination);o.start(at);o.stop(at+0.1);
   return o;
 }
@@ -332,10 +342,13 @@ function perfAt(ct){
   if(ts&&ts.performanceTime>0)return ts.performanceTime+(ct-ts.contextTime)*1000;
   return performance.now()+(ct-ctx.currentTime+(ctx.outputLatency||ctx.baseLatency||0))*1000;
 }
+function renderDiag(){
+  $('diag').innerHTML=diag.length?diag.map(r=>`<div><span>${sec(r.rt)}초${r.n?' · '+esc(r.n):''}</span><span>${r.lat==null?'삐 소리 못 잡음 (추정값)':'삐 감지 '+sec(r.lat)+'초 지연'}${r.rt<Math.max(cfg.minRt,150)+30?' · 너무 빠름':''}</span></div>`).join(''):'<p class="note">아직 기록이 없습니다.</p>';
+}
 function showGo(){if(goShown||state!=='wait')return;goShown=true;M.go()}
 function trial(){
   if(state!=='cool')return;
-  state='wait';goShown=false;
+  state='wait';goShown=false;lastBeep=null;
   const d=cfg.dMin+Math.random()*Math.max(0,cfg.dMax-cfg.dMin);
   beepAt=ctx.currentTime+d;
   osc=beep(beepAt,cfg.vol);
@@ -375,14 +388,14 @@ function halt(){
 }
 function ranking(){
   return S.players.map(p=>({name:p.name,n:p.t.length,avg:p.t.length?avgOf(p.t):Infinity,best:p.t.length?Math.min(...p.t):Infinity,fs:p.fs}))
-    .sort((a,b)=>a.avg-b.avg||a.best-b.best);
+    .sort((a,b)=>a.best-b.best||a.avg-b.avg);
 }
 function finish(){
   halt();phase='done';
   M.done();
   const h=store.get('hist',[]),d=new Date(),p=n=>String(n).padStart(2,'0');
   const ds=d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes());
-  if(S.g){const r=ranking();if(r[0].n)h.unshift({d:ds,g:true,w:r[0].name,avg:Math.round(r[0].avg),n:S.players.length})}
+  if(S.g){const r=ranking();if(r[0].n)h.unshift({d:ds,g:true,w:r[0].name,best:Math.round(r[0].best),n:S.players.length})}
   else{const p0=S.players[0],t=p0.t;if(t.length)h.unshift({d:ds,avg:Math.round(avgOf(t)),best:Math.round(Math.min(...t)),n:t.length,fs:p0.fs})}
   store.set('hist',h.slice(0,50));renderHist();
 }
@@ -404,7 +417,7 @@ const M={
   ready(){M_set('wait',who(),S.g?'차례 · 준비':'',true,'누르면 일시정지')},
   wait(){M_set('wait',who(),S.g?'차례 · 준비':'',true,'누르면 일시정지')},
   go(){M_set('go','','',true,'')},
-  hit(rt,me){const t=me.t;M_set('',fmt(rt),S.g?me.name:(t.length>1?'평균 '+sec(avgOf(t))+' · 최고 '+sec(Math.min(...t))+'초':''),false,'누르면 일시정지',null,S.g&&S.k<S.tot?nextP().name:'')},
+  hit(rt,me,est){const t=me.t;M_set('',fmt(rt),S.g?me.name:(t.length>1?'평균 '+sec(avgOf(t))+' · 최고 '+sec(Math.min(...t))+'초':''),false,est?'삐 소리를 못 잡아 추정값입니다':'누르면 일시정지',null,S.g&&S.k<S.tot?nextP().name:'')},
   fs(){M_set('fs','부정출발',S.g?P().name+' 다시':'신호를 기다리세요',true,'')},
   miss(){M_set('fs','못 들음',S.g?P().name+' 다시 · 감도 확인':'설정 화면에서 감도 확인',true,'')},
   paused(){M_set('','일시정지','누르면 이어서 합니다',true,'')},
@@ -413,7 +426,7 @@ const M={
       M_set('',fmt(avgOf(t)),'평균 · 최고 '+sec(Math.min(...t))+'초 · 부정 '+S.players[0].fs,false,'눌러서 다시 시작','완료');return}
     M_set('rank','','',true,'눌러서 다시 시작','');
     $('mBig').hidden=true;$('mSub').hidden=true;$('mRank').hidden=false;
-    $('mRank').innerHTML='<h3>순위</h3>'+ranking().map((r,i)=>`<div class="rk r${i+1}"><b>${i+1}</b><span>${esc(r.name)}<small>${r.n?'최고 '+sec(r.best)+'초 · '+r.n+'회':'기록 없음'}${r.fs?' · 부정 '+r.fs:''}</small></span><b>${r.n?sec(r.avg)+'초':'–'}</b></div>`).join('');
+    $('mRank').innerHTML='<h3>순위</h3>'+ranking().map((r,i)=>`<div class="rk r${i+1}"><b>${i+1}</b><span>${esc(r.name)}<small>${r.n?'평균 '+sec(r.avg)+'초 · '+r.n+'회':'기록 없음'}${r.fs?' · 부정 '+r.fs:''}</small></span><b>${r.n?sec(r.best)+'초':'–'}</b></div>`).join('');
   }
 };
 mv.addEventListener('click',async()=>{
@@ -450,10 +463,10 @@ $('goMain').addEventListener('click',()=>{enterFs();location.hash=''});
 function renderHist(){
   const h=store.get('hist',[]);
   $('hist').innerHTML=h.length?h.map(r=>r.g
-    ?`<div><span>${esc(r.d)}</span><span>단체 ${Number(r.n)}명 · 1위 ${esc(r.w)} ${sec(Number(r.avg))}초</span></div>`
+    ?`<div><span>${esc(r.d)}</span><span>단체 ${Number(r.n)}명 · 1위 ${esc(r.w)} ${sec(Number(r.best!=null?r.best:r.avg))}초</span></div>`
     :`<div><span>${esc(r.d)}</span><span class="num">평균 ${sec(Number(r.avg))} · 최고 ${sec(Number(r.best))}초 (${Number(r.n)}회)</span></div>`).join(''):'<p class="note">아직 기록이 없습니다.</p>';
 }
-renderHist();
+renderHist();renderDiag();
 const route=()=>setView(location.hash==='#setup'?'setup':'main');
 window.addEventListener('hashchange',route);route();
 document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&state!=='idle'){try{wake=await navigator.wakeLock.request('screen')}catch(e){}}});
