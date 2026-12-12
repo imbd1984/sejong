@@ -132,7 +132,10 @@ details[open]{padding-bottom:14px}
 #mBig.num{white-space:nowrap}
 #mBig small{font-size:.25em;margin-left:.08em}
 #mBig.txt{font-family:"IBM Plex Sans KR",system-ui,sans-serif;font-size:min(21vw,24vh);font-weight:700;word-break:keep-all;letter-spacing:0;line-height:1.05}
+#mainV.wait #mBig.txt{font-size:min(25vw,30vh);overflow-wrap:anywhere}
 #mSub{font-size:min(7.5vw,6.5vh);font-weight:700;margin-top:.5em;min-height:1.3em;line-height:1.25;word-break:keep-all}
+#mNext{margin-top:.35em;background:var(--warn);color:#101a3a;border-radius:.25em;padding:.08em .4em .12em;font-size:min(17vw,14vh);font-weight:700;line-height:1.1;word-break:keep-all;max-width:100%}
+#mNext small{display:block;font-size:.32em;font-weight:700;line-height:1.3}
 #mHint{position:absolute;bottom:16px;left:0;right:0;font-size:min(5vw,4vh);font-weight:600;opacity:.8}
 #mainV.rank #mHint{position:static;margin:18px 0 8px}
 #mRank{width:100%;max-width:900px;display:grid;gap:8px}
@@ -148,6 +151,7 @@ details[open]{padding-bottom:14px}
   <div class="mtop"><button id="fsBtn">전체 화면</button><span id="mCnt" class="num"></span></div>
   <div id="mBig" class="txt"></div>
   <div id="mSub"></div>
+  <div id="mNext" hidden></div>
   <div id="mRank" hidden></div>
   <div id="mHint"></div>
 </div>
@@ -360,8 +364,9 @@ function finish(){
 // ---------- 메인 화면 표시 ----------
 const mv=$('mainV');
 const fmt=ms=>sec(ms)+'<small>초</small>';
-function M_set(cls,big,sub,isTxt,hint,cnt){
-  mv.className=cls;$('mRank').hidden=true;$('mBig').hidden=false;$('mSub').hidden=false;
+function M_set(cls,big,sub,isTxt,hint,cnt,nxt){
+  mv.className=cls;$('mRank').hidden=true;
+  $('mNext').hidden=!nxt;$('mNext').innerHTML=nxt?'<small>다음 차례</small>'+esc(nxt):'';$('mBig').hidden=false;$('mSub').hidden=false;
   $('fsBtn').hidden=!fsOK||state!=='idle';
   $('mBig').innerHTML=big;$('mBig').className=isTxt?'txt':'num';
   $('mSub').textContent=sub||'';$('mHint').textContent=hint||'';
@@ -370,10 +375,10 @@ function M_set(cls,big,sub,isTxt,hint,cnt){
 const who=()=>S.g?esc(P().name):'준비';
 const M={
   start(){cfg.mode==='group'?M_set('','단체 측정',clampN()+'명 · 돌아가며 '+Math.max(1,Math.round(cfg.tot))+'회 · 눌러서 시작',true,'',''):M_set('','눌러서 시작','빨간색 + 삐 소리에 치세요',true,'','')},
-  ready(){M_set('wait',who(),S.g?'준비':'',true,'누르면 일시정지')},
-  wait(){M_set('wait',who(),S.g?'준비':'',true,'누르면 일시정지')},
+  ready(){M_set('wait',who(),S.g?'차례 · 준비':'',true,'누르면 일시정지')},
+  wait(){M_set('wait',who(),S.g?'차례 · 준비':'',true,'누르면 일시정지')},
   go(){M_set('go','','',true,'')},
-  hit(rt,me){const t=me.t;M_set('',fmt(rt),S.g?me.name+(S.k<S.tot?' → 다음: '+nextP().name:''):(t.length>1?'평균 '+sec(avgOf(t))+' · 최고 '+sec(Math.min(...t))+'초':''),false,'누르면 일시정지')},
+  hit(rt,me){const t=me.t;M_set('',fmt(rt),S.g?me.name:(t.length>1?'평균 '+sec(avgOf(t))+' · 최고 '+sec(Math.min(...t))+'초':''),false,'누르면 일시정지',null,S.g&&S.k<S.tot?nextP().name:'')},
   fs(){M_set('fs','부정출발',S.g?P().name+' 다시':'신호를 기다리세요',true,'')},
   miss(){M_set('fs','못 들음',S.g?P().name+' 다시 · 감도 확인':'설정 화면에서 감도 확인',true,'')},
   paused(){M_set('','일시정지','누르면 이어서 합니다',true,'')},
