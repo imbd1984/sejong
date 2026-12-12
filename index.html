@@ -9,12 +9,12 @@
 <style>
 :root{--bg:#101a3a;--panel:#18244d;--line:#2b3a6e;--ink:#f3f1ea;--mute:#a9b1cf;--acc:#e8452c;--ok:#4fc1c6;--warn:#f7e463;--green:#1f9d55;--red:#e0262b}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:19px/1.5 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip}
 main{max-width:760px;margin:0 auto;padding:16px}
-h1{font-size:20px;margin:4px 0 12px;font-weight:700}
-button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:8px 14px;cursor:pointer}
+h1{font-size:26px;line-height:1.2;margin:4px 0 12px;font-weight:700}
+button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:12px;min-height:52px;padding:8px 16px;cursor:pointer;font-weight:600}
 button:focus-visible,input:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
-input[type=number]{font-size:16px;width:5.5em;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px}
+input[type=number]{font-size:19px;width:4.5em;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px}
 .num{font-family:"Red Hat Display",system-ui,sans-serif;font-variant-numeric:tabular-nums}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -24,7 +24,7 @@ input[type=number]{font-size:16px;width:5.5em;background:var(--bg);color:var(--i
 <main id="testV">
 <style>
 .head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-#goMain{background:var(--green);border:0;color:#fff;font-weight:700;min-height:48px;padding:8px 18px}
+#goMain{background:var(--green);border:0;color:#fff;font-weight:700;min-height:60px;padding:8px 22px;font-size:22px}
 </style>
 <div class="head"><h1>검도 반응속도 측정기 · 테스트</h1><button id="goMain">메인 화면으로</button></div>
 
@@ -32,17 +32,17 @@ input[type=number]{font-size:16px;width:5.5em;background:var(--bg);color:var(--i
 #stage{border-radius:20px;background:var(--panel);padding:22px 18px;text-align:center;transition:background .08s}
 #stage.go{background:var(--red)}
 #stage.bad{background:#6b1f2a}
-#status{font-size:18px;color:var(--mute);min-height:27px}
+#status{font-size:clamp(24px,7vw,36px);font-weight:700;line-height:1.3;color:var(--mute);min-height:27px}
 #stage.go #status{color:#fff}
-#big{font-size:clamp(72px,24vw,150px);line-height:1;margin:10px 0 4px}
+#big{font-size:clamp(96px,32vw,220px);line-height:1;margin:10px 0 4px}
 #big small,#mBig small{font-size:.28em;margin-left:4px}
-#sub{color:var(--mute);min-height:24px}
-#startBtn{margin-top:16px;width:100%;min-height:64px;font-size:20px;font-weight:700;background:var(--ink);color:var(--bg);border:0}
+#sub{color:var(--mute);min-height:30px;font-size:22px;font-weight:600}
+#startBtn{margin-top:16px;width:100%;min-height:76px;font-size:26px;font-weight:700;background:var(--ink);color:var(--bg);border:0}
 #startBtn.stop{background:var(--acc);color:#fff}
 #perm{background:var(--warn);color:#101a3a;border-radius:16px;padding:14px;margin-bottom:14px;text-align:center}
-#perm p{margin:0 0 10px;font-weight:600}
-#permBtn{width:100%;min-height:56px;font-size:18px;font-weight:700;background:#101a3a;color:var(--warn);border:0}
-#permHelp{display:none;text-align:left;font-size:14px;font-weight:400;margin-top:10px}
+#perm p{margin:0 0 10px;font-weight:700;font-size:21px}
+#permBtn{width:100%;min-height:68px;font-size:24px;font-weight:700;background:#101a3a;color:var(--warn);border:0}
+#permHelp{display:none;text-align:left;font-size:17px;font-weight:400;margin-top:10px}
 </style>
 <div id="perm">
   <p id="permMsg">측정하려면 마이크 권한이 필요합니다</p>
@@ -62,11 +62,11 @@ input[type=number]{font-size:16px;width:5.5em;background:var(--bg);color:var(--i
 <style>
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}
 .stats div{background:var(--panel);border-radius:12px;padding:10px 6px;text-align:center}
-.stats b{display:block;font-size:24px}
-.stats span{font-size:13px;color:var(--mute)}
+.stats b{display:block;font-size:clamp(28px,8vw,44px);line-height:1.2}
+.stats span{font-size:16px;font-weight:600;color:var(--mute)}
 #trials{display:grid;gap:4px;margin:8px 0 4px}
-.tr{display:grid;grid-template-columns:2.2em minmax(0,1fr) 4.6em;align-items:center;gap:8px;font-size:14px}
-.tr i{display:block;height:14px;border-radius:4px;background:var(--ok)}
+.tr{display:grid;grid-template-columns:2em minmax(0,1fr) 4.8em;align-items:center;gap:8px;font-size:18px}
+.tr i{display:block;height:20px;border-radius:4px;background:var(--ok)}
 .tr.best i{background:var(--warn)}
 .tr .v{text-align:right}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -88,14 +88,14 @@ input[type=number]{font-size:16px;width:5.5em;background:var(--bg);color:var(--i
 
 <style>
 details{background:var(--panel);border-radius:14px;padding:4px 14px;margin-top:14px}
-summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+summary{cursor:pointer;min-height:56px;font-size:21px;display:flex;align-items:center;font-weight:600}
 .set{display:grid;gap:12px;padding:6px 0 14px}
 .set label{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 input[type=range]{width:100%;accent-color:var(--acc)}
-.meter{position:relative;height:22px;background:var(--bg);border-radius:6px;overflow:hidden}
+.meter{position:relative;height:30px;background:var(--bg);border-radius:6px;overflow:hidden}
 .meter .f{position:absolute;inset:0 auto 0 0;width:0;background:var(--ok)}
 .meter .t{position:absolute;top:0;bottom:0;width:3px;background:var(--acc)}
-.note{font-size:14px;color:var(--mute);margin:0}
+.note{font-size:16px;color:var(--mute);margin:0}
 </style>
 <details open>
   <summary>감도</summary>
@@ -141,18 +141,20 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 #mainV.wait{background:var(--green)}
 #mainV.go{background:var(--red)}
 #mainV.fs{background:#4a4a4a}
-.mtop{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:14px 16px;gap:10px}
-.mtop button{background:rgba(0,0,0,.25);border:0;color:#fff}
-#mCnt{font-size:18px;font-weight:600}
-#mBig{font-size:clamp(64px,26vw,220px);line-height:1;font-weight:800}
-#mBig.txt{font-family:"IBM Plex Sans KR",system-ui,sans-serif;font-size:clamp(40px,13vw,110px);font-weight:700}
-#mSub{font-size:clamp(18px,5vw,30px);margin-top:14px;min-height:1.5em;opacity:.9}
-#mHint{position:absolute;bottom:20px;left:0;right:0;font-size:15px;opacity:.75}
+.mtop{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:12px;gap:10px;flex-wrap:wrap}
+.mtop div{display:flex;gap:8px}
+.mtop button{background:rgba(0,0,0,.3);border:0;color:#fff;font-size:20px;font-weight:700;min-height:56px;padding:8px 18px}
+#mCnt{font-size:min(11vw,9vh,72px);font-weight:800;line-height:1}
+#mBig{font-size:min(40vw,48vh);line-height:.95;font-weight:800;letter-spacing:-.02em}
+#mBig small{font-size:.25em;margin-left:.08em}
+#mBig.txt{font-family:"IBM Plex Sans KR",system-ui,sans-serif;font-size:min(21vw,24vh);font-weight:700;word-break:keep-all;letter-spacing:0}
+#mSub{font-size:min(7.5vw,6.5vh);font-weight:700;margin-top:.5em;min-height:1.3em;line-height:1.25;word-break:keep-all}
+#mHint{position:absolute;bottom:16px;left:0;right:0;font-size:min(5vw,4vh);font-weight:600;opacity:.8}
 </style>
 <div id="mainV" hidden>
-  <div class="mtop"><button id="backBtn">테스트 화면</button><span id="mCnt" class="num"></span></div>
-  <div id="mBig" class="txt">화면을 눌러 시작</div>
-  <div id="mSub">초록색이 빨간색으로 바뀌며 삐 소리가 나면 치세요</div>
+  <div class="mtop"><div><button id="backBtn">테스트 화면</button><button id="fsBtn">전체 화면</button></div><span id="mCnt" class="num"></span></div>
+  <div id="mBig" class="txt">눌러서 시작</div>
+  <div id="mSub">빨간색 + 삐 소리에 치세요</div>
   <div id="mHint"></div>
 </div>
 
@@ -250,14 +252,14 @@ function setBtn(run){$('startBtn').textContent=run?'중지':'테스트 시작';$
 const mv=$('mainV');
 function M_set(cls,big,sub,isTxt,hint){mv.className=cls;$('mBig').innerHTML=big;$('mBig').className=isTxt?'txt':'num';$('mSub').textContent=sub||'';$('mHint').textContent=hint||'';$('mCnt').textContent=(state==='idle'&&!trials.length)?'':trials.length+' / '+cfg.nTr}
 const M={
-  idle(msg){M_set('',msg||'화면을 눌러 시작','초록색이 빨간색으로 바뀌며 삐 소리가 나면 치세요',true)},
-  ready(){M_set('wait','준비','',true,'화면을 누르면 일시정지')},
-  wait(){M_set('wait','준비','',true,'화면을 누르면 일시정지')},
+  idle(msg){M_set('',msg||'눌러서 시작','빨간색 + 삐 소리에 치세요',true)},
+  ready(){M_set('wait','준비','',true,'누르면 일시정지')},
+  wait(){M_set('wait','준비','',true,'누르면 일시정지')},
   go(){M_set('go','','',true,'')},
-  hit(rt){const s=calc();M_set('',fmt(rt),trials.length>1?'평균 '+Math.round(s.avg)+' ms · 최고 '+Math.round(s.best)+' ms':'',false,'화면을 누르면 일시정지')},
-  fs(){M_set('fs','부정출발','신호를 기다렸다가 치세요',true,'')},
-  miss(){M_set('fs','소리 못 들음','테스트 화면에서 감도를 확인하세요',true,'')},
-  done(s){M_set('','<span class="num">'+Math.round(s.avg)+'<small>ms</small></span>','평균 · 최고 '+Math.round(s.best)+' ms · 편차 ±'+Math.round(s.sd)+' ms · 부정출발 '+falseStarts+'회',true,'화면을 눌러 다시 시작');$('mCnt').textContent='세트 완료'}
+  hit(rt){const s=calc();M_set('',fmt(rt),trials.length>1?'평균 '+Math.round(s.avg)+' · 최고 '+Math.round(s.best):'',false,'누르면 일시정지')},
+  fs(){M_set('fs','부정출발','신호를 기다리세요',true,'')},
+  miss(){M_set('fs','못 들음','테스트 화면에서 감도 확인',true,'')},
+  done(s){M_set('',fmt(s.avg),'평균 · 최고 '+Math.round(s.best)+' · 부정 '+falseStarts,false,'눌러서 다시 시작');$('mCnt').textContent='완료'}
 };
 const ui=()=>view==='main'?M:T;
 
@@ -358,8 +360,21 @@ $('goMain').addEventListener('click',()=>setView('main'));
 $('backBtn').addEventListener('click',e=>{e.stopPropagation();setView('test')});
 mv.addEventListener('click',()=>{
   if(state==='idle'){const done=trials.length>=cfg.nTr;start(done||!trials.length)}
-  else{halt();M_set('','일시정지','화면을 누르면 이어서 합니다',true,'');}
+  else{halt();M_set('','일시정지','누르면 이어서 합니다',true,'');}
 });
+const fsOK=!!(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen);
+const fsBtn=$('fsBtn');fsBtn.hidden=!fsOK;
+const isFs=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
+fsBtn.addEventListener('click',e=>{
+  e.stopPropagation();
+  const de=document.documentElement;
+  try{
+    if(isFs())(document.exitFullscreen||document.webkitExitFullscreen).call(document);
+    else{const r=(de.requestFullscreen||de.webkitRequestFullscreen).call(de);r&&r.catch&&r.catch(()=>{})}
+  }catch(x){}
+});
+const fsSync=()=>{fsBtn.textContent=isFs()?'전체 화면 끄기':'전체 화면'};
+document.addEventListener('fullscreenchange',fsSync);document.addEventListener('webkitfullscreenchange',fsSync);
 $('startBtn').addEventListener('click',()=>{if(state==='idle')start(true);else{halt();T.idle('중지됨')}});
 $('permBtn').addEventListener('click',async()=>{if(await initAudio())T.idle('준비 완료 — 시작을 누르세요')});
 (async()=>{
