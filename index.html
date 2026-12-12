@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>검도 반응속도 측정기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&family=Red+Hat+Display:wght@800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#101a3a;--panel:#18244d;--line:#2b3a6e;--ink:#f3f1ea;--mute:#a9b1cf;--acc:#e8452c;--ok:#4fc1c6;--warn:#f7e463}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip}
+main{max-width:760px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:4px 0 12px;font-weight:700}
+button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:8px 14px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
+input[type=number]{font-size:16px;width:5.5em;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px}
+.num{font-family:"Red Hat Display",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>검도 반응속도 측정기</h1>
+
+<style>
+#stage{border-radius:20px;background:var(--panel);padding:22px 18px;text-align:center;transition:background .08s}
+#stage.go{background:var(--acc)}
+#stage.bad{background:#6b1f2a}
+#status{font-size:18px;color:var(--mute);min-height:27px}
+#stage.go #status{color:#fff}
+#big{font-size:clamp(72px,24vw,150px);line-height:1;margin:10px 0 4px}
+#big small{font-size:.28em;margin-left:4px}
+#sub{color:var(--mute);min-height:24px}
+#startBtn{margin-top:16px;width:100%;min-height:64px;font-size:20px;font-weight:700;background:var(--ink);color:var(--bg);border:0}
+#startBtn.stop{background:var(--acc);color:#fff}
+#perm{background:var(--warn);color:#101a3a;border-radius:16px;padding:14px;margin-bottom:14px;text-align:center}
+#perm p{margin:0 0 10px;font-weight:600}
+#permBtn{width:100%;min-height:56px;font-size:18px;font-weight:700;background:#101a3a;color:var(--warn);border:0}
+#permHelp{display:none;text-align:left;font-size:14px;font-weight:400;margin-top:10px}
+</style>
+<div id="perm">
+  <p id="permMsg">측정하려면 마이크 권한이 필요합니다</p>
+  <button id="permBtn">마이크 권한 허용하기</button>
+  <div id="permHelp">마이크가 차단되어 있어요. 이 버튼으로는 다시 물어볼 수 없으니 직접 바꿔 주세요.<br>
+  · 안드로이드 크롬: 주소창 왼쪽 아이콘 → 권한 → 마이크 → 허용<br>
+  · 아이폰 사파리: 주소창 '가가' → 웹 사이트 설정 → 마이크 → 허용<br>
+  바꾼 뒤 페이지를 새로고침하세요. 아이폰에서 파일을 바로 열었다면 https 주소로 열어야 합니다.</div>
+</div>
+<section id="stage">
+  <div id="status">마이크를 켜고 시작을 누르세요</div>
+  <div id="big" class="num">–<small>ms</small></div>
+  <div id="sub"></div>
+  <button id="startBtn">시작</button>
+</section>
+
+<style>
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}
+.stats div{background:var(--panel);border-radius:12px;padding:10px 6px;text-align:center}
+.stats b{display:block;font-size:24px}
+.stats span{font-size:13px;color:var(--mute)}
+#trials{display:grid;gap:4px;margin:8px 0 4px}
+.tr{display:grid;grid-template-columns:2.2em minmax(0,1fr) 4.6em;align-items:center;gap:8px;font-size:14px}
+.tr i{display:block;height:14px;border-radius:4px;background:var(--ok)}
+.tr.best i{background:var(--warn)}
+.tr.fs i{background:#6b1f2a}
+.tr .v{text-align:right}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+</style>
+<section>
+  <div class="stats">
+    <div><b class="num" id="sAvg">–</b><span>평균</span></div>
+    <div><b class="num" id="sBest">–</b><span>최고</span></div>
+    <div><b class="num" id="sSd">–</b><span>편차(±)</span></div>
+    <div><b class="num" id="sCnt">0</b><span>횟수·부정</span></div>
+  </div>
+  <div id="trials"></div>
+  <div class="row" style="margin-top:8px">
+    <button id="resetBtn">기록 지우기</button>
+    <button id="copyBtn">결과 복사</button>
+    <span id="copyMsg" style="color:var(--mute);font-size:14px"></span>
+  </div>
+</section>
+
+<style>
+details{background:var(--panel);border-radius:14px;padding:4px 14px;margin-top:14px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+.set{display:grid;gap:12px;padding:6px 0 14px}
+.set label{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+input[type=range]{width:100%;accent-color:var(--acc)}
+#meter{position:relative;height:22px;background:var(--bg);border-radius:6px;overflow:hidden}
+#mFill{position:absolute;inset:0 auto 0 0;width:0;background:var(--ok)}
+#mTh{position:absolute;top:0;bottom:0;width:3px;background:var(--acc)}
+.note{font-size:14px;color:var(--mute);margin:0}
+</style>
+<details open>
+  <summary>감도 · 보정</summary>
+  <div class="set">
+    <p class="note">타격대를 몇 번 쳐 보면서, 타격음은 빨간 선을 넘고 주변 소음은 넘지 않게 감도를 맞추세요.</p>
+    <div id="meter"><div id="mFill"></div><div id="mTh"></div></div>
+    <label>타격음 기준 <span class="num" id="thVal"></span></label>
+    <input type="range" id="th" min="0.02" max="0.9" step="0.01">
+    <label>발구름 소리 줄이기 (저음 차단) <input type="checkbox" id="hp" style="width:24px;height:24px"></label>
+    <div class="row"><button id="micBtn">마이크 켜기</button><button id="calBtn">기기 지연 보정</button></div>
+    <label>기기 지연 보정값 <span><input type="number" id="off" step="1"> ms</span></label>
+    <p class="note">보정: 휴대폰을 조용한 곳에 두고 누르면, 스피커에서 나온 삐 소리가 마이크에 들어오기까지 걸린 시간을 5번 재서 결과에서 빼 줍니다. 기기를 바꾸면 다시 하세요.</p>
+  </div>
+</details>
+
+<details>
+  <summary>측정 설정</summary>
+  <div class="set">
+    <label>삐 소리 전 대기 <span><input type="number" id="dMin" step="0.5" min="0.5"> ~ <input type="number" id="dMax" step="0.5" min="1"> 초</span></label>
+    <label>한 세트 횟수 <span><input type="number" id="nTr" min="1" max="100"> 회</span></label>
+    <label>소리 크기 <input type="range" id="vol" min="0.1" max="1" step="0.05" style="max-width:55%"></label>
+    <label>소리와 함께 화면도 깜빡이기 <input type="checkbox" id="flash" style="width:24px;height:24px"></label>
+    <label>최소 인정 반응 <span><input type="number" id="minRt" min="50" max="300" step="10"> ms</span></label>
+    <p class="note">최소 인정 반응보다 빠른 타격과 삐 소리 전 타격은 부정출발(예측 타격)로 처리하고 다시 합니다.</p>
+  </div>
+</details>
+
+<style>
+#hist{display:grid;gap:4px;margin:6px 0 14px;font-size:14px}
+#hist div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:6px 0}
+</style>
+<details>
+  <summary>지난 세트 기록</summary>
+  <div id="hist"></div>
+</details>
+<p class="note" style="margin:16px 4px">마이크로 소리를 듣기 때문에 브라우저에서 마이크 권한을 허용해야 합니다. 측정 중에는 화면이 꺼지지 않게 해 두세요.</p>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem('kendoRT.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('kendoRT.'+k,JSON.stringify(v))}catch(e){}}};
+const cfg=Object.assign({th:0.25,hp:true,off:0,dMin:1.5,dMax:4,nTr:10,vol:0.9,flash:false,minRt:100},store.get('cfg',{}));
+const fields=['th','hp','off','dMin','dMax','nTr','vol','flash','minRt'];
+for(const k of fields){const el=$(k);if(el.type==='checkbox')el.checked=cfg[k];else el.value=cfg[k];
+  el.addEventListener('input',()=>{cfg[k]=el.type==='checkbox'?el.checked:Number(el.value);store.set('cfg',cfg);applyCfg()})}
+
+let ctx=null,node=null,hpf=null,stream=null,wake=null;
+let state='idle',beepAt=0,osc=null,timer=null,trials=[],falseStarts=0,calRes=[];
+
+const WORKLET=`class D extends AudioWorkletProcessor{
+constructor(){super();this.arm=false;this.th=.25;this.skipFrom=0;this.skipTo=0;this.n=0;this.pk=0;
+this.port.onmessage=e=>Object.assign(this,e.data)}
+process(ins){const c=ins[0]&&ins[0][0];if(!c)return true;const f0=currentFrame;
+for(let i=0;i<c.length;i++){const v=c[i]<0?-c[i]:c[i];if(v>this.pk)this.pk=v;
+if(this.arm&&v>=this.th){const t=(f0+i)/sampleRate;if(t<this.skipFrom||t>=this.skipTo){this.arm=false;this.port.postMessage({type:'hit',t:t,v:v})}}}
+this.n+=c.length;if(this.n>=sampleRate*.04){this.port.postMessage({type:'lvl',p:this.pk});this.pk=0;this.n=0}
+return true}}
+registerProcessor('det',D)`;
+
+function applyCfg(){
+  $('thVal').textContent=Math.round(cfg.th*100)+'%';
+  $('mTh').style.left=Math.min(cfg.th,1)*100+'%';
+  if(node)node.port.postMessage({th:cfg.th});
+  if(hpf)hpf.frequency.value=cfg.hp?900:10;
+}
+applyCfg();
+
+async function initAudio(){
+  if(ctx){if(ctx.state!=='running')await ctx.resume();return true}
+  try{
+    ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
+    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    const url=URL.createObjectURL(new Blob([WORKLET],{type:'application/javascript'}));
+    await ctx.audioWorklet.addModule(url);
+    const src=ctx.createMediaStreamSource(stream);
+    hpf=ctx.createBiquadFilter();hpf.type='highpass';
+    node=new AudioWorkletNode(ctx,'det');
+    const mute=ctx.createGain();mute.gain.value=0;
+    src.connect(hpf).connect(node).connect(mute).connect(ctx.destination);
+    node.port.onmessage=onMsg;
+    applyCfg();
+    if(ctx.state!=='running')await ctx.resume();
+    $('micBtn').textContent='마이크 켜짐';$('micBtn').disabled=true;
+    $('perm').style.display='none';
+    say('준비 완료 — 시작을 누르세요','');
+    return true;
+  }catch(e){
+    ctx=null;
+    try{stream&&stream.getTracks().forEach(t=>t.stop())}catch(x){}
+    showPerm(e.name==='NotAllowedError'||e.name==='SecurityError'?'denied':'error',e);
+    say('마이크를 쓸 수 없습니다: '+(e.message||e.name)+' — 브라우저 권한과 https 주소를 확인하세요','bad');
+    return false;
+  }
+}
+
+function onMsg(e){
+  const m=e.data;
+  if(m.type==='lvl'){$('mFill').style.width=Math.min(m.p,1)*100+'%';$('mFill').style.background=m.p>=cfg.th?'var(--acc)':'var(--ok)';return}
+  if(m.type!=='hit')return;
+  if(state==='cal')return onCalHit(m.t);
+  if(state!=='wait')return;
+  const raw=(m.t-beepAt)*1000, rt=raw-cfg.off;
+  if(m.t<beepAt||rt<cfg.minRt){falseStart();return}
+  clearTimeout(timer);
+  trials.push(rt);
+  $('big').innerHTML=Math.round(rt)+'<small>ms</small>';
+  say('타격 감지','');
+  $('sub').textContent=trials.length+' / '+cfg.nTr+'회';
+  render();
+  next(2200);
+}
+
+function beep(at,vol){
+  const o=ctx.createOscillator(),g=ctx.createGain();
+  o.type='square';o.frequency.value=2000;
+  g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(vol*0.5,at+0.002);
+  g.gain.setValueAtTime(vol*0.5,at+0.1);g.gain.linearRampToValueAtTime(0,at+0.11);
+  o.connect(g).connect(ctx.destination);o.start(at);o.stop(at+0.12);
+  return o;
+}
+
+function say(t,cls){$('status').textContent=t;$('stage').className=cls||''}
+
+function trial(){
+  if(state!=='wait'&&state!=='cool')return;
+  state='wait';
+  const d=cfg.dMin+Math.random()*Math.max(0,cfg.dMax-cfg.dMin);
+  beepAt=ctx.currentTime+d;
+  osc=beep(beepAt,cfg.vol);
+  // 삐 소리 자체가 마이크에 잡히는 구간(최소 인정 반응 시간 안쪽)은 감지 제외
+  node.port.postMessage({arm:true,th:cfg.th,skipFrom:beepAt,skipTo:beepAt+Math.max(cfg.minRt,130)/1000+cfg.off/1000});
+  say('준비…','');
+  const msToBeep=(beepAt-ctx.currentTime)*1000;
+  timer=setTimeout(()=>{
+    if(state!=='wait')return;
+    say('치세요!',cfg.flash?'go':'');
+    timer=setTimeout(()=>{if(state!=='wait')return;node.port.postMessage({arm:false});say('타격음이 안 들렸어요 — 감도를 확인하세요','bad');next(2000)},1500);
+  },msToBeep);
+}
+
+function falseStart(){
+  clearTimeout(timer);
+  try{osc.stop()}catch(e){}
+  falseStarts++;
+  say('부정출발 — 삐 소리를 기다리세요','bad');
+  render();
+  next(2000,true);
+}
+
+function next(ms){
+  state='cool';
+  node.port.postMessage({arm:false});
+  clearTimeout(timer);
+  if(trials.length>=cfg.nTr){finish();return}
+  timer=setTimeout(trial,ms);
+}
+
+function finish(){
+  stop();
+  const s=calc();
+  say('세트 완료','');
+  $('sub').textContent='평균 '+Math.round(s.avg)+'ms · 최고 '+Math.round(s.best)+'ms';
+  const h=store.get('hist',[]);
+  const d=new Date();
+  h.unshift({d:d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'),avg:Math.round(s.avg),best:Math.round(s.best),n:trials.length,fs:falseStarts});
+  store.set('hist',h.slice(0,50));renderHist();
+}
+
+async function start(){
+  if(!(await initAudio()))return;
+  trials=[];falseStarts=0;render();
+  $('big').innerHTML='–<small>ms</small>';$('sub').textContent='';
+  state='cool';
+  $('startBtn').textContent='중지';$('startBtn').classList.add('stop');
+  try{wake=await navigator.wakeLock.request('screen')}catch(e){}
+  timer=setTimeout(trial,1200);
+  say('자세를 잡으세요','');
+}
+
+function stop(){
+  clearTimeout(timer);
+  try{osc&&osc.stop()}catch(e){}
+  if(node)node.port.postMessage({arm:false});
+  state='idle';
+  $('startBtn').textContent='시작';$('startBtn').classList.remove('stop');
+  try{wake&&wake.release()}catch(e){}wake=null;
+}
+
+$('startBtn').addEventListener('click',()=>{if(state==='idle')start();else{stop();say('중지됨','')}});
+$('micBtn').addEventListener('click',initAudio);
+$('permBtn').addEventListener('click',initAudio);
+function showPerm(st,e){
+  $('perm').style.display='';
+  if(!window.isSecureContext||!navigator.mediaDevices){
+    $('permMsg').textContent='이 주소에서는 마이크를 쓸 수 없어요. https 주소로 열어 주세요';
+    $('permHelp').style.display='block';return;
+  }
+  if(st==='denied'){$('permMsg').textContent='마이크가 차단되어 있어요';$('permHelp').style.display='block';$('permBtn').textContent='다시 시도';}
+  else if(st==='error'){$('permMsg').textContent='마이크를 켜지 못했어요: '+((e&&(e.message||e.name))||'');$('permBtn').textContent='다시 시도';}
+}
+(async()=>{
+  if(!window.isSecureContext||!navigator.mediaDevices){showPerm('insecure');return}
+  try{
+    const p=await navigator.permissions.query({name:'microphone'});
+    const upd=()=>{if(p.state==='denied')showPerm('denied');else if(p.state==='granted'&&!ctx){$('permMsg').textContent='마이크 권한이 있어요. 눌러서 켜 주세요';$('permBtn').textContent='마이크 켜기';$('permHelp').style.display='none'}};
+    upd();p.onchange=upd;
+  }catch(e){}
+})();
+
+async function calibrate(){
+  if(state!=='idle')return;
+  if(!(await initAudio()))return;
+  state='cal';calRes=[];
+  say('보정 중… 조용히 해 주세요','');
+  calOne();
+}
+function calOne(){
+  if(state!=='cal')return;
+  if(calRes.length>=5){
+    calRes.sort((a,b)=>a-b);
+    cfg.off=Math.round(calRes[2]);$('off').value=cfg.off;store.set('cfg',cfg);
+    state='idle';say('보정 완료: '+cfg.off+'ms를 빼고 계산합니다','');return;
+  }
+  beepAt=ctx.currentTime+0.4;
+  beep(beepAt,cfg.vol);
+  node.port.postMessage({arm:true,th:Math.min(cfg.th,0.1),skipFrom:0,skipTo:beepAt-0.002});
+  timer=setTimeout(()=>{if(state!=='cal')return;node.port.postMessage({arm:false});state='idle';say('보정 실패 — 소리를 키우거나 휴대폰을 조용한 곳에 두세요','bad')},1500);
+}
+function onCalHit(t){
+  clearTimeout(timer);
+  const ms=(t-beepAt)*1000;
+  if(ms>=0&&ms<500)calRes.push(ms);
+  say('보정 중… '+calRes.length+'/5','');
+  timer=setTimeout(calOne,700);
+}
+$('calBtn').addEventListener('click',calibrate);
+
+function calc(){
+  const n=trials.length;if(!n)return{avg:0,best:0,sd:0};
+  const avg=trials.reduce((a,b)=>a+b,0)/n,best=Math.min(...trials);
+  const sd=Math.sqrt(trials.reduce((a,b)=>a+(b-avg)**2,0)/n);
+  return{avg,best,sd};
+}
+function render(){
+  const s=calc(),n=trials.length;
+  $('sAvg').textContent=n?Math.round(s.avg):'–';
+  $('sBest').textContent=n?Math.round(s.best):'–';
+  $('sSd').textContent=n>1?Math.round(s.sd):'–';
+  $('sCnt').textContent=n+'·'+falseStarts;
+  const mx=Math.max(400,...trials);
+  $('trials').innerHTML=trials.map((t,i)=>`<div class="tr${t===s.best?' best':''}"><span class="num">${i+1}</span><i style="width:${t/mx*100}%"></i><span class="v num">${Math.round(t)} ms</span></div>`).join('');
+}
+function renderHist(){
+  const h=store.get('hist',[]);
+  $('hist').innerHTML=h.length?h.map(r=>`<div><span>${String(r.d)}</span><span class="num">평균 ${Number(r.avg)} · 최고 ${Number(r.best)} ms (${Number(r.n)}회, 부정 ${Number(r.fs)})</span></div>`).join(''):'<p class="note">아직 기록이 없습니다.</p>';
+}
+renderHist();render();
+
+$('resetBtn').addEventListener('click',()=>{trials=[];falseStarts=0;render();$('big').innerHTML='–<small>ms</small>';$('sub').textContent=''});
+$('copyBtn').addEventListener('click',async()=>{
+  const s=calc();
+  const txt='검도 반응속도 '+trials.length+'회\n'+trials.map((t,i)=>(i+1)+'. '+Math.round(t)+'ms').join('\n')+'\n평균 '+Math.round(s.avg)+'ms / 최고 '+Math.round(s.best)+'ms / 편차 ±'+Math.round(s.sd)+'ms / 부정출발 '+falseStarts;
+  try{await navigator.clipboard.writeText(txt);$('copyMsg').textContent='복사됨'}catch(e){$('copyMsg').textContent='복사 실패'}
+});
+document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&state!=='idle'){try{wake=await navigator.wakeLock.request('screen')}catch(e){}}});
+}
+</script>
+</body>
+</html>
