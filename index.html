@@ -21,12 +21,12 @@ input[type=number]{font-size:19px;width:4.5em;background:var(--bg);color:var(--i
 </style>
 </head>
 <body>
-<main id="testV">
+<main id="testV" hidden>
 <style>
 .head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 #goMain{background:var(--green);border:0;color:#fff;font-weight:700;min-height:60px;padding:8px 22px;font-size:22px}
 </style>
-<div class="head"><h1>검도 반응속도 측정기 · 테스트</h1><button id="goMain">메인 화면으로</button></div>
+<div class="head"><h1>검도 반응속도 측정기 · 설정</h1><button id="goMain">메인 화면으로</button></div>
 
 <style>
 #stage{border-radius:20px;background:var(--panel);padding:22px 18px;text-align:center;transition:background .08s}
@@ -152,8 +152,8 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 #mSub{font-size:min(7.5vw,6.5vh);font-weight:700;margin-top:.5em;min-height:1.3em;line-height:1.25;word-break:keep-all}
 #mHint{position:absolute;bottom:16px;left:0;right:0;font-size:min(5vw,4vh);font-weight:600;opacity:.8}
 </style>
-<div id="mainV" hidden>
-  <div class="mtop"><div><button id="backBtn">테스트 화면</button><button id="fsBtn">전체 화면</button></div><span id="mCnt" class="num"></span></div>
+<div id="mainV">
+  <div class="mtop"><div><button id="fsBtn">전체 화면</button></div><span id="mCnt" class="num"></span></div>
   <div id="mBig" class="txt">눌러서 시작</div>
   <div id="mSub">빨간색 + 삐 소리에 치세요</div>
   <div id="mHint"></div>
@@ -162,6 +162,9 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <script>
 {
 const $=id=>document.getElementById(id);
+const fsOK=!!(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen);
+const isFs=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
+
 const store={get(k,d){try{const v=localStorage.getItem('kendoRT.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('kendoRT.'+k,JSON.stringify(v))}catch(e){}}};
 const cfg=Object.assign({th:0.25,bth:0.04,hp:true,dMin:1.5,dMax:4,nTr:10,rest:2.5,vol:0.9,flash:false,minRt:150},store.get('cfg',{}));
 if(cfg.minRt<150)cfg.minRt=150;
@@ -226,7 +229,7 @@ async function initAudio(){
     ctx=null;
     try{stream&&stream.getTracks().forEach(t=>t.stop())}catch(x){}
     showPerm(e.name==='NotAllowedError'||e.name==='SecurityError'?'denied':'error',e);
-    if(view==='main')setView('test');
+    if(view==='main')M_set('fs','마이크 필요','주소창 왼쪽 아이콘에서 마이크를 허용한 뒤 다시 누르세요',true,'');
     T.idle('마이크를 쓸 수 없습니다: '+(e.message||e.name),'bad');
     return false;
   }
@@ -253,7 +256,7 @@ const T={
 };
 function setBtn(run){$('startBtn').textContent=run?'중지':'테스트 시작';$('startBtn').classList.toggle('stop',run)}
 const mv=$('mainV');
-function M_set(cls,big,sub,isTxt,hint){mv.className=cls;$('mBig').innerHTML=big;$('mBig').className=isTxt?'txt':'num';$('mSub').textContent=sub||'';$('mHint').textContent=hint||'';$('mCnt').textContent=(state==='idle'&&!trials.length)?'':trials.length+' / '+cfg.nTr}
+function M_set(cls,big,sub,isTxt,hint){mv.className=cls;$('fsBtn').hidden=!fsOK||state!=='idle';$('mBig').innerHTML=big;$('mBig').className=isTxt?'txt':'num';$('mSub').textContent=sub||'';$('mHint').textContent=hint||'';$('mCnt').textContent=(state==='idle'&&!trials.length)?'':trials.length+' / '+cfg.nTr}
 const M={
   idle(msg){M_set('',msg||'눌러서 시작','빨간색 + 삐 소리에 치세요',true)},
   ready(){M_set('wait','준비','',true,'누르면 일시정지')},
@@ -355,19 +358,20 @@ function halt(){
 function setView(v){
   if(state!=='idle')halt();
   view=v;
-  mv.hidden=v!=='main';
-  if(v==='main'){M.idle();try{document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}}
-  else{try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}T.idle('감도를 맞춘 뒤 시작을 누르세요');render()}
+  mv.hidden=v!=='main';$('testV').hidden=v==='main';
+  if(v==='main')M.idle();
+  else{try{isFs()&&(document.exitFullscreen||document.webkitExitFullscreen).call(document)}catch(e){}T.idle('감도를 맞춘 뒤 시작을 누르세요');render()}
 }
-$('goMain').addEventListener('click',()=>setView('main'));
-$('backBtn').addEventListener('click',e=>{e.stopPropagation();setView('test')});
+function enterFs(){
+  const de=document.documentElement;
+  try{if(fsOK&&!isFs()){const r=(de.requestFullscreen||de.webkitRequestFullscreen).call(de);r&&r.catch&&r.catch(()=>{})}}catch(x){}
+}
+$('goMain').addEventListener('click',()=>{enterFs();location.hash=''});
 mv.addEventListener('click',()=>{
-  if(state==='idle'){const done=trials.length>=cfg.nTr;start(done||!trials.length)}
+  if(state==='idle'){enterFs();const done=trials.length>=cfg.nTr;start(done||!trials.length)}
   else{halt();M_set('','일시정지','누르면 이어서 합니다',true,'');}
 });
-const fsOK=!!(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen);
-const fsBtn=$('fsBtn');fsBtn.hidden=!fsOK;
-const isFs=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
+const fsBtn=$('fsBtn');
 fsBtn.addEventListener('click',e=>{
   e.stopPropagation();
   const de=document.documentElement;
@@ -407,6 +411,8 @@ function renderHist(){
   $('hist').innerHTML=h.length?h.map(r=>`<div><span>${String(r.d).replace(/[<>&]/g,'')}</span><span class="num">평균 ${sec(Number(r.avg))} · 최고 ${sec(Number(r.best))}초 (${Number(r.n)}회, 부정 ${Number(r.fs)})</span></div>`).join(''):'<p class="note">아직 기록이 없습니다.</p>';
 }
 renderHist();render();
+const route=()=>setView(location.hash==='#setup'?'test':'main');
+window.addEventListener('hashchange',route);route();
 $('resetBtn').addEventListener('click',()=>{trials=[];falseStarts=0;render();$('big').innerHTML='–<small>초</small>';$('sub').textContent=''});
 $('copyBtn').addEventListener('click',async()=>{
   const s=calc();
