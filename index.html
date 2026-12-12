@@ -92,6 +92,9 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
   <div class="meter"><div class="f" id="mFill"></div><div class="t" id="mTh"></div></div>
   <div class="line"><span>타격음 기준</span><span class="num" id="thVal"></span></div>
   <input type="range" id="th" min="0.02" max="0.9" step="0.01" aria-label="타격음 기준">
+  <p class="note" style="margin-top:16px">기기를 바꿨거나 '삐 소리 못 잡음'이 뜨면 눌러 주세요. 조용한 상태에서 5초쯤 걸립니다.</p>
+  <button id="abBtn" style="width:100%;min-height:60px;font-size:21px">삐 소리 자동 맞춤</button>
+  <p class="note" id="abInfo" style="margin-top:8px"></p>
 </section>
 
 <style>
@@ -111,7 +114,7 @@ details[open]{padding-bottom:14px}
   <p class="note" style="margin-top:14px">삐 소리 인식: 아래 버튼으로 삐 소리를 내서 빨간 선을 넘는지 확인하세요.</p>
   <div class="meter"><div class="f" id="bFill"></div><div class="t" id="bTh"></div></div>
   <div class="line"><span>삐 소리 인식 기준 <span class="num" id="bthVal"></span></span><button id="beepBtn">삐 소리 내 보기</button></div>
-  <input type="range" id="bth" min="0.005" max="0.5" step="0.005" aria-label="삐 소리 인식 기준">
+  <input type="range" id="bth" min="0.002" max="0.5" step="0.001" aria-label="삐 소리 인식 기준">
   <p class="note" id="latInfo" style="margin-top:10px"></p>
 </details>
 <details>
@@ -129,7 +132,7 @@ details[open]{padding-bottom:14px}
   <button id="installBtn" hidden style="width:100%;min-height:60px;font-size:21px">홈 화면에 앱으로 설치</button>
   <p class="note" id="installTip" style="margin-top:10px">설치 버튼이 안 보이면 크롬 메뉴(⋮)에서 '홈 화면에 추가'나 '앱 설치'를 누르세요.</p>
 </section>
-<p class="note" style="text-align:center">버전 12-12 · 오프라인 지원</p>
+<p class="note" style="text-align:center">버전 12-12 · 삐 소리 자동 맞춤</p>
 
 <style>
 .go-bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%)}
@@ -257,7 +260,7 @@ function applyCfg(){
   $('thVal').textContent=Math.round(cfg.th*100)+'%';
   $('bthVal').textContent=(cfg.bth*100).toFixed(1)+'%';
   $('mTh').style.left=Math.min(cfg.th,1)*100+'%';
-  $('bTh').style.left=Math.min(cfg.bth*2,1)*100+'%';
+  $('bTh').style.left=Math.sqrt(Math.min(cfg.bth,1))*100+'%';
   if(node)node.port.postMessage({th:cfg.th,bth:cfg.bth});
   if(hpf)hpf.frequency.value=[10,900,2500][cfg.hpl]||900;
 }
@@ -268,7 +271,7 @@ async function initAudio(){
   if(ctx){if(ctx.state!=='running')await ctx.resume();return true}
   try{
     ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
-    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,voiceIsolation:false,googEchoCancellation:false,googNoiseSuppression:false,googAutoGainControl:false,googHighpassFilter:false}});
     const url=URL.createObjectURL(new Blob([WORKLET],{type:'application/javascript'}));
     await ctx.audioWorklet.addModule(url);
     const src=ctx.createMediaStreamSource(stream);
@@ -323,8 +326,9 @@ function onMsg(e){
   const m=e.data;
   if(m.type==='lvl'){
     $('mFill').style.width=Math.min(m.p,1)*100+'%';$('mFill').style.background=m.p>=cfg.th?'var(--acc)':'var(--ok)';
-    $('bFill').style.width=Math.min(m.b*2,1)*100+'%';$('bFill').style.background=m.b>=cfg.bth?'var(--acc)':'var(--ok)';
+    $('bFill').style.width=Math.sqrt(Math.min(m.b,1))*100+'%';if(calHook)calHook(m.b);$('bFill').style.background=m.b>=cfg.bth?'var(--acc)':'var(--ok)';
     return}
+  if(state==='cal'&&m.type==='beep'){calBeep&&calBeep(m);return}
   if(state!=='wait')return;
   if(m.type==='false'){falseStart();return}
   if(m.type==='beep'){
@@ -357,6 +361,47 @@ function perfAt(ct){
 function renderDiag(){
   $('diag').innerHTML=diag.length?diag.map(r=>`<div><span>${sec(r.rt)}초${r.n?' · '+esc(r.n):''}</span><span>${r.lat==null?'삐 소리 못 잡음 (추정값)':'삐 감지 '+sec(r.lat)+'초 지연'}${r.rt<Math.max(cfg.minRt,150)+30?' · 너무 빠름':''}</span></div>`).join(''):'<p class="note">아직 기록이 없습니다.</p>';
 }
+// 삐 소리를 못 잡았을 때 쓸 기기 지연 추정값: 실제로 잰 값이 있으면 그것, 없으면 기기가 알려 주는 지연
+function fbEst(){
+  if(lats.length)return median(lats);
+  let inL=0.02;try{const st=stream.getAudioTracks()[0].getSettings();if(st.latency)inL=st.latency}catch(e){}
+  return (ctx.outputLatency||0)+(ctx.baseLatency||0)+inL||0.15;
+}
+let calHook=null,calBeep=null;
+async function autoBeep(){
+  if(state!=='idle')return;
+  if(!(await initAudio()))return;
+  const btn=$('abBtn'),out=$('abInfo'),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+  btn.disabled=true;state='cal';
+  try{
+    out.textContent='조용히 해 주세요… 주변 소리 재는 중';
+    let mx=0;calHook=b=>{if(b>mx)mx=b};
+    await sleep(800);const noise=mx;
+    const peaks=[];
+    for(let i=0;i<3;i++){out.textContent='삐 소리 세기 재는 중… '+(i+1)+'/3';mx=0;beep(ctx.currentTime+0.05,cfg.vol);await sleep(950);peaks.push(mx)}
+    calHook=null;
+    const pk=median(peaks);
+    if(pk<0.003||pk<noise*2.5){
+      let ec='';try{if(stream.getAudioTracks()[0].getSettings().echoCancellation)ec=' 이 기기는 에코 제거가 꺼지지 않는 것으로 보여요.'}catch(e){}
+      out.textContent='삐 소리가 마이크에 거의 안 들어와요.'+ec+' 소리 크기를 최대로 하고 다시 해 보세요. 그래도 안 되면 블루투스·유선 스피커를 연결하거나, 이 기기에서는 기기 지연을 추정해서 계산합니다(약 '+fbEst().toFixed(2)+'초).';
+      return;
+    }
+    cfg.bth=Math.min(0.5,Math.max(0.002,noise*2,pk*0.35));$('bth').value=cfg.bth;save();applyCfg();
+    const got=[];
+    for(let i=0;i<3;i++){
+      out.textContent='기기 지연 재는 중… '+(i+1)+'/3';
+      const at=ctx.currentTime+0.15;beep(at,cfg.vol);
+      const r=await new Promise(res=>{calBeep=res;node.port.postMessage({mode:1,th:9,bth:cfg.bth,beepAt:at,ign:9,win:0.9,fb:0});setTimeout(()=>res(null),1300)});
+      calBeep=null;node.port.postMessage({mode:0});
+      if(r&&!r.miss)got.push(r.lat);
+      await sleep(300);
+    }
+    if(got.length){lats=lats.concat(got).slice(-9);store.set('lats',lats);showLat();
+      out.textContent='맞춤 완료. 삐 소리를 '+got.length+'/3번 잡았고, 기기 지연은 약 '+median(got).toFixed(2)+'초예요.'+(got.length<3?' 가끔 놓치면 소리 크기를 키워 주세요.':'');}
+    else out.textContent='기준은 맞췄지만 삐 소리 시작을 정확히 못 잡았어요. 주변을 더 조용히 하고 다시 눌러 주세요.';
+  }finally{calHook=null;calBeep=null;state='idle';btn.disabled=false;if(node)node.port.postMessage({mode:0})}
+}
+$('abBtn').addEventListener('click',autoBeep);
 function showGo(){if(goShown||state!=='wait')return;goShown=true;M.go()}
 function trial(){
   if(state!=='cool')return;
@@ -364,7 +409,7 @@ function trial(){
   const d=cfg.dMin+Math.random()*Math.max(0,cfg.dMax-cfg.dMin);
   beepAt=ctx.currentTime+d;
   osc=beep(beepAt,cfg.vol);
-  node.port.postMessage({mode:1,th:cfg.th,bth:cfg.bth,beepAt:beepAt,ign:Math.max(cfg.minRt,150)/1000,win:0.6,fb:lats.length?median(lats):0.15});
+  node.port.postMessage({mode:1,th:cfg.th,bth:cfg.bth,beepAt:beepAt,ign:Math.max(cfg.minRt,150)/1000,win:0.9,fb:fbEst()});
   M.wait();
   const target=perfAt(beepAt);
   const tick=()=>{if(state!=='wait'||goShown)return;if(performance.now()>=target-8)showGo();else requestAnimationFrame(tick)};
