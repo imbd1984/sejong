@@ -4,6 +4,8 @@ import android.Manifest;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
+import android.media.AudioDeviceCallback;
+import android.media.AudioDeviceInfo;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioRecord;
@@ -14,6 +16,10 @@ import android.media.audiofx.AcousticEchoCanceler;
 import android.media.audiofx.AutomaticGainControl;
 import android.media.audiofx.NoiseSuppressor;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+
+import org.json.JSONObject;
 import android.os.Process;
 
 /**
@@ -48,10 +54,15 @@ final class Engine {
     // 입력 쪽 상태
     volatile boolean inHw = false, rawSource = false;
 
+    // 장치 선택: mic = auto(USB 있으면 USB) | builtin, out = speaker(태블릿 스피커 고정) | auto
+    private final AudioManager am;
+    private volatile String micPref = "auto", outPref = "speaker";
+    private volatile boolean routePosted = false, routeChanged = false;
+
     Engine(Context c, Listener l) {
         ctx = c;
         listener = l;
-        AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+        am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         int rate = 48000, fpb = 192;
         try { rate = Integer.parseInt(am.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)); } catch (Exception ignored) { }
         try { fpb = Integer.parseInt(am.getProperty(AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER)); } catch (Exception ignored) { }
@@ -63,6 +74,72 @@ final class Engine {
         ramp = Math.max(1, (int) (0.002 * sr));
         rawSource = "true".equals(am.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED));
         det = new Detector(sr, json -> listener.onEvent(json));
+        // USB 마이크를 꽂거나 뽑으면 장치를 다시 고름
+        am.registerAudioDeviceCallback(new AudioDeviceCallback() {
+            @Override public void onAudioDevicesAdded(AudioDeviceInfo[] d) { if (hasUsb(d)) reroute(); }
+            @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] d) { if (hasUsb(d)) reroute(); }
+        }, new Handler(Looper.getMainLooper()));
+    }
+
+    private static boolean isUsb(int t) {
+        return t == AudioDeviceInfo.TYPE_USB_DEVICE || t == AudioDeviceInfo.TYPE_USB_HEADSET || t == AudioDeviceInfo.TYPE_USB_ACCESSORY;
+    }
+
+    private static boolean hasUsb(AudioDeviceInfo[] ds) {
+        for (AudioDeviceInfo d : ds) if (isUsb(d.getType())) return true;
+        return false;
+    }
+
+    private AudioDeviceInfo find(int flag, boolean usb, int type) {
+        for (AudioDeviceInfo d : am.getDevices(flag)) {
+            if (usb ? isUsb(d.getType()) : d.getType() == type) return d;
+        }
+        return null;
+    }
+
+    void setRoute(String mic, String out) {
+        micPref = "builtin".equals(mic) ? "builtin" : "auto";
+        outPref = "auto".equals(out) ? "auto" : "speaker";
+        reroute();
+    }
+
+    private void reroute() {
+        new Thread(() -> {
+            synchronized (Engine.this) {
+                if (running) { routeChanged = true; stop(); start(); }
+                else postRoute(false);
+            }
+        }, "kendo-route").start();
+    }
+
+    private static String kind(AudioDeviceInfo d) {
+        if (d == null) return "none";
+        int t = d.getType();
+        if (isUsb(t)) return "usb";
+        if (t == AudioDeviceInfo.TYPE_BUILTIN_MIC || t == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER || t == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE) return "builtin";
+        if (t == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || t == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) return "bluetooth";
+        if (t == AudioDeviceInfo.TYPE_WIRED_HEADSET || t == AudioDeviceInfo.TYPE_WIRED_HEADPHONES) return "wired";
+        return "other";
+    }
+
+    /** 지금 실제로 쓰는 마이크·스피커를 화면에 알림 */
+    void postRoute(boolean changed) {
+        try {
+            AudioDeviceInfo in = null, out = null;
+            AudioRecord r = rec; AudioTrack t = trk;
+            if (r != null) in = r.getRoutedDevice();
+            if (t != null) out = t.getRoutedDevice();
+            JSONObject o = new JSONObject();
+            o.put("type", "route");
+            o.put("mic", in != null ? String.valueOf(in.getProductName()) : "");
+            o.put("micType", kind(in));
+            o.put("out", out != null ? String.valueOf(out.getProductName()) : "");
+            o.put("outType", kind(out));
+            o.put("usb", find(AudioManager.GET_DEVICES_INPUTS, true, 0) != null);
+            o.put("running", running);
+            o.put("changed", changed);
+            listener.onEvent(o.toString());
+        } catch (Throwable ignored) { }
     }
 
     static double now() { return System.nanoTime() / 1e9; }
@@ -82,6 +159,7 @@ final class Engine {
             return false;
         }
         running = true;
+        routePosted = false;
         outThread = new Thread(this::outLoop, "kendo-out");
         inThread = new Thread(this::inLoop, "kendo-in");
         outThread.start();
@@ -120,6 +198,10 @@ final class Engine {
                 .setTransferMode(AudioTrack.MODE_STREAM);
         if (Build.VERSION.SDK_INT >= 26) b.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY);
         trk = b.build();
+        if ("speaker".equals(outPref)) {
+            AudioDeviceInfo spk = find(AudioManager.GET_DEVICES_OUTPUTS, false, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER);
+            if (spk != null) trk.setPreferredDevice(spk);
+        }
         try { trk.setBufferSizeInFrames(blk * 2); } catch (Throwable ignored) { }
         trk.play();
     }
@@ -135,6 +217,10 @@ final class Engine {
                         .setChannelMask(AudioFormat.CHANNEL_IN_MONO).build())
                 .setBufferSizeInBytes(Math.max(min, blk * 4 * 8))
                 .build();
+        AudioDeviceInfo mic = "builtin".equals(micPref)
+                ? find(AudioManager.GET_DEVICES_INPUTS, false, AudioDeviceInfo.TYPE_BUILTIN_MIC)
+                : find(AudioManager.GET_DEVICES_INPUTS, true, 0);
+        if (mic != null) rec.setPreferredDevice(mic);
         int sid = rec.getAudioSessionId();
         // 기기가 붙이는 에코 제거·잡음 제거·자동 음량을 가능한 한 끔
         try { if (AcousticEchoCanceler.isAvailable()) { AcousticEchoCanceler e = AcousticEchoCanceler.create(sid); if (e != null) e.setEnabled(false); } } catch (Throwable ignored) { }
@@ -238,6 +324,7 @@ final class Engine {
             else t0 = (nowN - n * 1e9 / sr) / 1e9; // 하드웨어 시각이 없으면 읽은 순간 기준(약간 늦게 잡힘)
             det.process(buf, n, t0);
             framesRead += n;
+            if (!routePosted && framesRead > sr / 5) { routePosted = true; boolean ch = routeChanged; routeChanged = false; postRoute(ch); }
         }
     }
 

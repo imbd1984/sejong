@@ -95,6 +95,8 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface public String info() { return engine.info(); }
+
+        @JavascriptInterface public void setRoute(String mic, String out) { engine.setRoute(mic, out); }
     }
 
     @Override

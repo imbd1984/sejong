@@ -85,11 +85,17 @@ h2{font-size:22px;margin:0 0 10px}
 .meter .f{position:absolute;inset:0 auto 0 0;width:0;background:var(--ok)}
 .meter .t{position:absolute;top:0;bottom:0;width:4px;background:var(--acc)}
 input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+.sel{font:inherit;font-size:19px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px;min-height:52px;max-width:100%}
 #tapPad{display:grid;place-items:center;min-height:150px;border:3px dashed var(--line);border-radius:16px;background:var(--bg);font-size:22px;font-weight:700;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 #tapPad.on{border-color:var(--warn)}
 </style>
 <section class="card">
   <h2>2. 소리 확인</h2>
+  <div id="routeBox" hidden>
+    <div class="line"><span>마이크</span><select id="micSel" class="sel"><option value="auto">자동 (USB 꽂으면 USB)</option><option value="builtin">태블릿 내장</option></select></div>
+    <div class="line"><span>소리 나오는 곳</span><select id="outSel" class="sel"><option value="speaker">태블릿 스피커</option><option value="auto">자동</option></select></div>
+    <p class="note" id="routeInfo" style="margin:4px 0 16px">마이크를 켜면 지금 쓰는 장치가 여기에 표시됩니다.</p>
+  </div>
   <p class="note">타격대를 몇 번 쳐 보세요. 타격음은 빨간 선을 넘고, 주변 소음은 넘지 않게 조절하면 됩니다.</p>
   <div class="meter"><div class="f" id="mFill"></div><div class="t" id="mTh"></div></div>
   <div class="line"><span>타격음 기준</span><span class="num" id="thVal"></span></div>
@@ -146,7 +152,7 @@ details[open]{padding-bottom:14px}
   <button id="installBtn" hidden style="width:100%;min-height:60px;font-size:21px">홈 화면에 앱으로 설치</button>
   <p class="note" id="installTip" style="margin-top:10px">설치 버튼이 안 보이면 크롬 메뉴(⋮)에서 '홈 화면에 추가'나 '앱 설치'를 누르세요.</p>
 </section>
-<p class="note" style="text-align:center">버전 12-12 · 앱 1.0 지원</p>
+<p class="note" style="text-align:center">버전 12-12 · 앱 1.1 (USB 마이크)</p>
 
 <style>
 .go-bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%)}
@@ -224,7 +230,7 @@ const APP=!!window.KendoApp;
 const fsOK=!APP&&!!(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen);
 const isFs=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
 const store={get(k,d){try{const v=localStorage.getItem('kendoRT.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('kendoRT.'+k,JSON.stringify(v))}catch(e){}}};
-const cfg=Object.assign({mode:'solo',ref:'beep',th:0.25,bth:0.04,hpl:1,dMin:1.5,dMax:4,nTr:10,gN:4,rounds:3,swap:3,names:[],rest:2.5,vol:0.9,minRt:150},store.get('cfg',{}));
+const cfg=Object.assign({mode:'solo',ref:'beep',mic:'auto',out:'speaker',th:0.25,bth:0.04,hpl:1,dMin:1.5,dMax:4,nTr:10,gN:4,rounds:3,swap:3,names:[],rest:2.5,vol:0.9,minRt:150},store.get('cfg',{}));
 if(cfg.minRt<150)cfg.minRt=150;
 if(cfg.hpl==null)cfg.hpl=cfg.hp===false?0:1;
 if(!Array.isArray(cfg.names))cfg.names=[];
@@ -290,6 +296,7 @@ applyCfg();showLat();
 async function initAudio(){
   if(APP){
     if(ctx)return true;
+    try{KendoApp.setRoute(cfg.mic,cfg.out)}catch(e){}
     if(!KendoApp.start()){
       $('perm').style.display='';$('permMsg').textContent='마이크 권한을 허용해 주세요';$('permHelp').style.display='none';
       if(view==='main')M_set('fs','마이크 필요','권한을 허용한 뒤 다시 누르세요',true,'');
@@ -361,6 +368,7 @@ const avgOf=t=>t.reduce((a,b)=>a+b,0)/t.length;
 
 function onMsg(e){
   const m=e.data;
+  if(m.type==='route'){onRoute(m);return}
   if(m.type==='lvl'){
     $('mFill').style.width=Math.min(m.p,1)*100+'%';$('mFill').style.background=m.p>=cfg.th?'var(--acc)':'var(--ok)';
     $('bFill').style.width=Math.sqrt(Math.min(m.b,1))*100+'%';if(calHook)calHook(m.b);peakHist.push(m.p);if(peakHist.length>30)peakHist.shift();$('bFill').style.background=m.b>=cfg.bth?'var(--acc)':'var(--ok)';
@@ -445,6 +453,21 @@ async function autoBeep(){
 }
 $('abBtn').addEventListener('click',autoBeep);
 // 빨간 화면 기준: 마이크 지연(ms). 삐 소리로 잰 값 > 톡톡 보정값 > 기기 정보 추정 순으로 사용
+// ---------- 앱: 마이크·스피커 장치 ----------
+let routeTxt='';
+const devName=(t,n)=>({usb:'USB',builtin:'태블릿 내장',bluetooth:'블루투스',wired:'유선'}[t]||'기타')+(n&&t!=='builtin'?' ('+n+')':'');
+function onRoute(m){
+  if(!m.running)return;
+  routeTxt='마이크: '+devName(m.micType,m.mic)+' · 소리: '+devName(m.outType,m.out);
+  $('routeInfo').textContent='지금 쓰는 장치 — '+routeTxt+(cfg.mic==='auto'&&!m.usb?' (USB 마이크가 꽂혀 있지 않아요)':'');
+  if(m.changed&&state!=='idle'){halt();phase='paused';M.paused();$('mSub').textContent='장치가 바뀌었어요 · 누르면 이어서 합니다'}
+  else if(view==='main'&&state==='idle'&&phase==='start')M.start();
+}
+if(APP){
+  $('routeBox').hidden=false;$('micSel').value=cfg.mic;$('outSel').value=cfg.out;
+  const rc=()=>{cfg.mic=$('micSel').value;cfg.out=$('outSel').value;save();if(ctx)KendoApp.setRoute(cfg.mic,cfg.out)};
+  $('micSel').addEventListener('change',rc);$('outSel').addEventListener('change',rc);
+}
 const redK=()=>APP?0:lats.length?median(lats)*1000:tapK!=null?tapK:fbEst()*1000;
 const redKind=()=>APP?'기기 시각':lats.length?'삐 소리로 잰 값':tapK!=null?'톡톡 보정':'추정';
 function showTapInfo(){if(APP){$('tapPad').hidden=true;$('tapInfo').textContent='앱에서는 마이크가 소리를 받은 실제 시각을 바로 알 수 있어서 보정이 필요 없어요.';return}$('tapInfo').textContent=lats.length?'이 기기는 삐 소리로 지연을 이미 쟀어요(약 '+median(lats).toFixed(2)+'초). 톡톡 보정 없이도 정확합니다.':tapK!=null?'보정 완료: 마이크 지연 약 '+(tapK/1000).toFixed(2)+'초를 빼고 계산합니다. 다시 하려면 또 두드리세요.':'아직 보정 전입니다.'}
@@ -543,7 +566,7 @@ function M_set(cls,big,sub,isTxt,hint,cnt,nxt){
 }
 const who=()=>S.g?esc(P().name):'준비';
 const M={
-  start(){cfg.mode==='group'?M_set('','단체 측정',clampN()+'명 × '+rnds()+'회 = 총 '+clampN()*rnds()+'회 · 눌러서 시작',true,'',''):M_set('','눌러서 시작','빨간색 + 삐 소리에 치세요',true,'','')},
+  start(){cfg.mode==='group'?M_set('','단체 측정',clampN()+'명 × '+rnds()+'회 = 총 '+clampN()*rnds()+'회 · 눌러서 시작',true,routeTxt,''):M_set('','눌러서 시작','빨간색 + 삐 소리에 치세요',true,routeTxt,'')},
   ready(){M_set('wait',who(),S.g?'차례 · 준비':'',true,'누르면 일시정지')},
   wait(){M_set('wait',who(),S.g?'차례 · 준비':'',true,'누르면 일시정지')},
   go(){M_set('go','','',true,'')},
