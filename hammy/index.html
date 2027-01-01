@@ -1145,5 +1145,98 @@
   setTimeout(()=>say('안녕! 새 캐릭터 시트가 적용됐어',2600),500);
   setInterval(updateClockAndMode,30000);
 </script>
+<style id="osk-style">
+#osk{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;background:#FFF7EF;border-top:3px solid #E6D7C8;box-shadow:0 -6px 24px rgba(74,59,47,.22);padding:8px 6px 14px;display:none;font-family:inherit;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+#osk.show{display:block}
+#osk .osk-row{display:flex;gap:5px;justify-content:center;margin:5px 2px}
+#osk .osk-k{flex:1 1 0;min-width:0;height:58px;border:2px solid #E6D7C8;border-radius:11px;background:#fff;color:#4A3B2F;font-size:26px;font-weight:800;display:flex;align-items:center;justify-content:center;cursor:pointer;line-height:1}
+#osk .osk-k:active{background:#FFE6D3;transform:scale(.93)}
+#osk .osk-k.fn{background:#F3EAE0;font-size:19px;font-weight:700;color:#7A5C43}
+#osk .osk-k.w15{flex:1.5 1 0}
+#osk .osk-k.w2{flex:2 1 0}
+#osk .osk-k.sp{flex:3 1 0}
+#osk .osk-k.done{background:#7CC47C;color:#fff;border-color:#6bb36b;font-size:20px}
+#osk .osk-k.on{background:#FFD9C2;border-color:#FFB38E}
+#osk .osk-lay{display:none}
+#osk .osk-lay.act{display:block}
+</style>
+<script id="osk-script">
+(function(){
+  var CHO="ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ".split('');
+  var JUNG="ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ".split('');
+  var JONG=["","ㄱ","ㄲ","ㄳ","ㄴ","ㄵ","ㄶ","ㄷ","ㄹ","ㄺ","ㄻ","ㄼ","ㄽ","ㄾ","ㄿ","ㅀ","ㅁ","ㅂ","ㅄ","ㅅ","ㅆ","ㅇ","ㅈ","ㅊ","ㅋ","ㅌ","ㅍ","ㅎ"];
+  var VC={"ㅗㅏ":"ㅘ","ㅗㅐ":"ㅙ","ㅗㅣ":"ㅚ","ㅜㅓ":"ㅝ","ㅜㅔ":"ㅞ","ㅜㅣ":"ㅟ","ㅡㅣ":"ㅢ"};
+  var VR={"ㅘ":"ㅗ","ㅙ":"ㅗ","ㅚ":"ㅗ","ㅝ":"ㅜ","ㅞ":"ㅜ","ㅟ":"ㅜ","ㅢ":"ㅡ"};
+  var JC={"ㄱㅅ":"ㄳ","ㄴㅈ":"ㄵ","ㄴㅎ":"ㄶ","ㄹㄱ":"ㄺ","ㄹㅁ":"ㄻ","ㄹㅂ":"ㄼ","ㄹㅅ":"ㄽ","ㄹㅌ":"ㄾ","ㄹㅍ":"ㄿ","ㄹㅎ":"ㅀ","ㅂㅅ":"ㅄ"};
+  var JS={"ㄳ":["ㄱ","ㅅ"],"ㄵ":["ㄴ","ㅈ"],"ㄶ":["ㄴ","ㅎ"],"ㄺ":["ㄹ","ㄱ"],"ㄻ":["ㄹ","ㅁ"],"ㄼ":["ㄹ","ㅂ"],"ㄽ":["ㄹ","ㅅ"],"ㄾ":["ㄹ","ㅌ"],"ㄿ":["ㄹ","ㅍ"],"ㅀ":["ㄹ","ㅎ"],"ㅄ":["ㅂ","ㅅ"]};
+  var JRV={"ㄳ":"ㄱ","ㄵ":"ㄴ","ㄶ":"ㄴ","ㄺ":"ㄹ","ㄻ":"ㄹ","ㄼ":"ㄹ","ㄽ":"ㄹ","ㄾ":"ㄹ","ㄿ":"ㄹ","ㅀ":"ㄹ","ㅄ":"ㅂ"};
+  function isJung(c){return JUNG.indexOf(c)>=0;}
+  function canJong(c){return JONG.indexOf(c)>0;}
+  var el=null,cho="",jung="",jong="",committed="";
+  function cur(){ if(cho&&jung){var ci=CHO.indexOf(cho),ji=JUNG.indexOf(jung),ki=jong?JONG.indexOf(jong):0;return String.fromCharCode(0xAC00+(ci*21+ji)*28+ki);} return cho||jung||""; }
+  function reset(){cho="";jung="";jong="";}
+  function cap(v){ var m=el&&el.maxLength; if(m&&m>0&&v.length>m)v=v.slice(0,m); return v; }
+  function sync(){ if(!el)return; el.value=cap(committed+cur()); fire(); }
+  function fire(){ try{el.dispatchEvent(new Event('input',{bubbles:true}));}catch(e){} }
+  function push(s){committed+=s;}
+  function feedCons(c){
+    if(!cho&&!jung){cho=c;}
+    else if(cho&&!jung){push(cho);reset();cho=c;}
+    else if(jung&&!cho){push(jung);reset();cho=c;}
+    else if(cho&&jung&&!jong){ if(canJong(c)){jong=c;} else {push(cur());reset();cho=c;} }
+    else { var k=JC[jong+c]; if(k){jong=k;} else {push(cur());reset();cho=c;} }
+  }
+  function feedVow(v){
+    if(!cho&&!jung){jung=v;}
+    else if(cho&&!jung){jung=v;}
+    else if(jung&&!cho){ var k=VC[jung+v]; if(k){jung=k;} else {push(jung);reset();jung=v;} }
+    else if(cho&&jung&&!jong){ var k2=VC[jung+v]; if(k2){jung=k2;} else {push(cur());reset();jung=v;} }
+    else { var sp=JS[jong]; if(sp){jong=sp[0];var mv=sp[1];push(cur());reset();cho=mv;jung=v;} else {var mv2=jong;jong="";push(cur());reset();cho=mv2;jung=v;} }
+  }
+  function jamo(c){ if(!el)return; if(isJung(c))feedVow(c); else feedCons(c); sync(); }
+  function back(){ if(!el)return;
+    if(jong){jong=JRV[jong]||"";}
+    else if(jung){jung=VR[jung]||"";}
+    else if(cho){cho="";}
+    else {committed=committed.slice(0,-1);}
+    sync();
+  }
+  function space(){ if(!el)return; push(cur());reset();committed+=" ";sync(); }
+  function lit(c){ if(!el)return; push(cur());reset();committed=cap(committed+c);el.value=committed;fire(); }
+  function done(){ if(!el)return; push(cur());reset();committed=el.value;hide(); try{el.blur();}catch(e){} }
+  // layouts
+  var KOR=[["ㄱ","ㄴ","ㄷ","ㄹ","ㅁ","ㅂ","ㅅ"],["ㅇ","ㅈ","ㅊ","ㅋ","ㅌ","ㅍ","ㅎ"],["ㄲ","ㄸ","ㅃ","ㅆ","ㅉ"],["ㅏ","ㅑ","ㅓ","ㅕ","ㅗ","ㅛ"],["ㅜ","ㅠ","ㅡ","ㅣ","ㅐ","ㅔ"]];
+  var ENG=[["q","w","e","r","t","y","u","i","o","p"],["a","s","d","f","g","h","j","k","l"],["z","x","c","v","b","n","m"]];
+  var SYM=[["1","2","3","4","5","6","7","8","9","0"],["/",":",".","-","_","@","?","=","&"],["(",")","+","%","#","!",",",";"]];
+  var osk=document.createElement("div"); osk.id="osk";
+  osk.addEventListener("pointerdown",function(e){e.stopPropagation();},true);
+  function K(label,cls,fn){ var b=document.createElement("div"); b.className="osk-k"+(cls?" "+cls:""); b.textContent=label; b.addEventListener("pointerdown",function(e){e.preventDefault();e.stopPropagation();fn(b);},{passive:false}); return b; }
+  function row(){var r=document.createElement("div");r.className="osk-row";return r;}
+  var shift=false;
+  function layKor(){ var w=document.createElement("div");w.className="osk-lay";w.dataset.k="kor";
+    KOR.forEach(function(rr){var r=row();rr.forEach(function(j){r.appendChild(K(j,"",function(){jamo(j);}));});w.appendChild(r);});
+    var c=row(); c.appendChild(K("⌫","fn w15",back)); c.appendChild(K("영문","fn w15",function(){setLay("eng");})); c.appendChild(K("공백","fn sp",space)); c.appendChild(K("완료 ✓","done w15",done)); w.appendChild(c); return w; }
+  function layEng(){ var w=document.createElement("div");w.className="osk-lay";w.dataset.k="eng";
+    ENG.forEach(function(rr){var r=row();rr.forEach(function(ch){r.appendChild(K(ch,"",function(b){lit(shift?ch.toUpperCase():ch);}));});w.appendChild(r);});
+    var c=row(); c.appendChild(K("⇧","fn",function(b){shift=!shift;b.classList.toggle("on",shift);})); c.appendChild(K("⌫","fn",back)); c.appendChild(K("한글","fn",function(){setLay("kor");})); c.appendChild(K("공백","fn sp",space)); c.appendChild(K("#+=","fn",function(){setLay("sym");})); c.appendChild(K("완료 ✓","done",done)); w.appendChild(c); return w; }
+  function laySym(){ var w=document.createElement("div");w.className="osk-lay";w.dataset.k="sym";
+    SYM.forEach(function(rr){var r=row();rr.forEach(function(ch){r.appendChild(K(ch,"",function(){lit(ch);}));});w.appendChild(r);});
+    var c=row(); c.appendChild(K("⌫","fn w15",back)); c.appendChild(K("한글","fn w15",function(){setLay("kor");})); c.appendChild(K("ABC","fn w15",function(){setLay("eng");})); c.appendChild(K("공백","fn sp",space)); c.appendChild(K("완료 ✓","done w15",done)); w.appendChild(c); return w; }
+  function layNum(){ var w=document.createElement("div");w.className="osk-lay";w.dataset.k="num";
+    [["1","2","3"],["4","5","6"],["7","8","9"]].forEach(function(rr){var r=row();rr.forEach(function(d){r.appendChild(K(d,"w2",function(){lit(d);}));});w.appendChild(r);});
+    var c=row(); c.appendChild(K("⌫","fn w2",function(){ if(!el)return; committed=el.value.slice(0,-1); el.value=committed; reset(); fire(); })); c.appendChild(K("0","w2",function(){lit("0");})); c.appendChild(K("완료 ✓","done w2",done)); w.appendChild(c); return w; }
+  var lays={kor:layKor(),eng:layEng(),sym:laySym(),num:layNum()};
+  Object.keys(lays).forEach(function(k){osk.appendChild(lays[k]);});
+  document.body.appendChild(osk);
+  function setLay(k){ Object.keys(lays).forEach(function(x){lays[x].classList.toggle("act",x===k);}); }
+  function show(k){ setLay(k); osk.classList.add("show"); setTimeout(function(){ try{el.scrollIntoView({block:"center",behavior:"smooth"});}catch(e){} },60); }
+  function hide(){ osk.classList.remove("show"); el=null; reset(); committed=""; shift=false; }
+  function isNum(t){ return t.type==="number"||t.type==="tel"||t.type==="password"||(t.getAttribute&&t.getAttribute("inputmode")==="numeric"); }
+  function isTxt(t){ return t&&t.tagName==="INPUT"&&(t.type==="text"||t.type===""||t.type==="search"||t.type==="url"||isNum(t)); }
+  document.addEventListener("focusin",function(e){ var t=e.target; if(isTxt(t)){ el=t; reset(); committed=t.value||""; shift=false; show(isNum(t)?"num":"kor"); } });
+  document.addEventListener("focusout",function(e){ if(e.target===el){ var keep=el; setTimeout(function(){ var a=document.activeElement; if((!a||!isTxt(a))&&el===keep) hide(); },160); } });
+})();
+</script>
+
 </body>
 </html>
