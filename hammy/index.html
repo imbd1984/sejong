@@ -1343,9 +1343,28 @@
     '</div>';
 
   var stream=null, shotData=null;
-  function checkedInToday(){ var mm=meta(); return mm.checkinDate===hubToday(); }
-  function showBtn(){ btn.style.display = checkedInToday()?'none':''; }
-  function markCheckedIn(){ var mm=meta(); mm.checkinDate=hubToday(); saveMeta(mm); btn.style.display='none'; }
+  var RESET_HOUR=13; // 매일 오후 1시에 하원 리셋
+  function hawonDayKey(){ var n=new Date(); if(n.getHours()<RESET_HOUR){ n=new Date(n.getTime()-86400000); } return n.getFullYear()+'-'+pad(n.getMonth()+1)+'-'+pad(n.getDate()); }
+  function checkedInToday(){ var mm=meta(); return mm.checkinDate===hawonDayKey(); }
+  function markCheckedIn(){ var mm=meta(); mm.checkinDate=hawonDayKey(); saveMeta(mm); btn.style.display='none'; }
+
+  // 한국 공휴일(설날·추석 등 음력 포함) — API로 받아 캐시, 실패 시 고정 공휴일로 대체
+  var FIXED_HOL=['01-01','03-01','05-05','06-06','08-15','10-03','10-09','12-25'];
+  function isHolidayToday(cb){
+    var now=new Date(), y=now.getFullYear();
+    var md=pad(now.getMonth()+1)+'-'+pad(now.getDate()), dateStr=y+'-'+md;
+    var mm=meta();
+    if(mm.holYear===y && mm.holList){ cb(mm.holList.indexOf(dateStr)>=0); return; }
+    fetch('https://date.nager.at/api/v3/PublicHolidays/'+y+'/KR').then(function(r){return r.json();}).then(function(arr){
+      var list=(arr||[]).map(function(h){return h.date;});
+      var m2=meta(); m2.holYear=y; m2.holList=list; saveMeta(m2);
+      cb(list.indexOf(dateStr)>=0);
+    }).catch(function(){ cb(FIXED_HOL.indexOf(md)>=0); });
+  }
+  function updateBtn(){
+    if(checkedInToday()){ btn.style.display='none'; return; }
+    isHolidayToday(function(isHol){ btn.style.display=(isHol||checkedInToday())?'none':''; });
+  }
 
   function showLive(){ // 라이브 카메라 화면
     document.getElementById('hawonVid').style.display='block';
@@ -1402,7 +1421,7 @@
 
   function mount(){ if(!document.getElementById('hawonBtn')){ document.body.appendChild(btn); document.body.appendChild(modal);
       btn.onclick=openHawon; document.getElementById('hawonCancel').onclick=closeHawon;
-      document.getElementById('hawonCap').onclick=takeShot; document.getElementById('hawonRetake').onclick=retake; document.getElementById('hawonSend').onclick=sendShot; } showBtn(); }
+      document.getElementById('hawonCap').onclick=takeShot; document.getElementById('hawonRetake').onclick=retake; document.getElementById('hawonSend').onclick=sendShot; } updateBtn(); }
 
   function boot(){
     try{ if(location.hash&&location.hash.toLowerCase().indexOf('reset')>=0){ var mm=meta(); delete mm.checkinDate; saveMeta(mm); } }catch(e){}
@@ -1411,6 +1430,7 @@
   if(document.readyState!=='loading') setTimeout(boot,800); else window.addEventListener('DOMContentLoaded',function(){setTimeout(boot,800);});
   setTimeout(function(){ if(!document.getElementById('hawonBtn')) mount(); }, 2500); // 안전하게 한 번 더
   setInterval(syncMissions,300000);
+  setInterval(updateBtn,60000); // 오후 1시 리셋/공휴일 반영
 })();</script>
 </body>
 </html>
