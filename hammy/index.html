@@ -1248,5 +1248,111 @@
 
 <script id="KIOSK-MODE">(function(){try{var p=new URLSearchParams(location.search);if(p.has("kiosk")){document.documentElement.classList.add("kiosk");function kill(){var g=document.querySelector(".gear");if(g)g.style.display="none";}document.addEventListener("DOMContentLoaded",kill);kill();window.openParentModal=function(){};}}catch(e){}})();</script>
 <style>.kiosk .gear{display:none!important}</style>
+<script id="HUB-INTEGRATION">(function(){
+  var HUB_API='https://script.google.com/macros/s/AKfycbzDj8vHp_QmHJbAQHz6ZiLV7KLJVNec9CjYX5-8Nw3QLkls89k5fDg4xFerBPrOHv8g/exec';
+  var HUB_SECRET='bom2027';
+  function pad(n){return String(n).padStart(2,'0');}
+  function hubToday(){var n=new Date();return n.getFullYear()+'-'+pad(n.getMonth()+1)+'-'+pad(n.getDate());}
+  function meta(){ try{return JSON.parse(localStorage.getItem('hammyHub')||'{}');}catch(e){return {};} }
+  function saveMeta(m){ try{localStorage.setItem('hammyHub',JSON.stringify(m));}catch(e){} }
+
+  function hubCall(params){ return new Promise(function(res,rej){
+    var cb='hcb'+Date.now()+Math.floor(Math.random()*100000);
+    var p=Object.assign({},params,{callback:cb});
+    var qs=Object.keys(p).map(function(k){return encodeURIComponent(k)+'='+encodeURIComponent(p[k]==null?'':p[k]);}).join('&');
+    var s=document.createElement('script');
+    var to=setTimeout(function(){done();rej(new Error('timeout'));},20000);
+    function done(){clearTimeout(to);try{delete window[cb];}catch(e){}if(s.parentNode)s.parentNode.removeChild(s);}
+    window[cb]=function(d){done();res(d);};
+    s.onerror=function(){done();rej(new Error('net'));};
+    s.src=HUB_API+'?'+qs; document.body.appendChild(s);
+  });}
+  function hubPhoto(dataUrl,note){ return fetch(HUB_API,{method:'POST',mode:'no-cors',body:JSON.stringify({action:'checkin',secret:HUB_SECRET,photo:dataUrl,note:note||''})}); }
+
+  var greeting='오늘도 고생 많았어, 봄아! 🐹';
+  function applySettings(){ return hubCall({action:'settings'}).then(function(r){
+    if(!r||!r.ok||!r.settings)return; var st=r.settings; var mm=meta();
+    if(st.greeting)greeting=st.greeting;
+    if(!mm.baselined){ mm.baselined=true; mm.lastRoom3d=(typeof st.room3d==='boolean')?st.room3d:!!(window.state&&state.render3d); mm.lastResetSeq=(typeof st.resetSeq==='number')?st.resetSeq:0; saveMeta(mm); return; }
+    if(typeof st.resetSeq==='number' && st.resetSeq>(mm.lastResetSeq||0)){ mm.lastResetSeq=st.resetSeq; saveMeta(mm); if(typeof doResetAll==='function'){ try{doResetAll();}catch(e){} } return; }
+    if(typeof st.room3d==='boolean' && st.room3d!==mm.lastRoom3d){ mm.lastRoom3d=st.room3d; saveMeta(mm); try{state.render3d=st.room3d; if(typeof save==='function')save();}catch(e){} location.reload(); return; }
+  }).catch(function(){}); }
+
+  function syncMissions(){ return hubCall({action:'missions',date:hubToday()}).then(function(r){
+    if(!r||!r.ok||!Array.isArray(r.missions))return; var mm=meta();
+    var dt=(mm.doneToday&&mm.doneToday.date===hubToday())?mm.doneToday:{date:hubToday(),ids:[]};
+    mm.doneToday=dt; saveMeta(mm);
+    try{
+      state.missions=r.missions.map(function(m){return {id:m.id,title:m.title,element:'forest',reward:Number(m.reward)||5,done:dt.ids.indexOf(m.id)>=0};});
+      state.lastMissionReset=(typeof todayKey==='function')?todayKey():'';
+      if(typeof save==='function')save(); if(typeof render==='function')render();
+      var md=document.getElementById('missionModal'); if(md&&md.classList.contains('open')&&typeof renderMissionList==='function')renderMissionList();
+    }catch(e){}
+  }).catch(function(){}); }
+
+  var _oc=window.completeMission;
+  window.completeMission=function(id){
+    var m=(window.state&&state.missions||[]).find(function(x){return x.id===id;}); var was=m&&m.done;
+    if(typeof _oc==='function')_oc(id);
+    if(m&&!was&&m.done){ var mm=meta(); var dt=(mm.doneToday&&mm.doneToday.date===hubToday())?mm.doneToday:{date:hubToday(),ids:[]};
+      if(dt.ids.indexOf(id)<0)dt.ids.push(id); mm.doneToday=dt; saveMeta(mm);
+      hubCall({action:'complete',secret:HUB_SECRET,title:m.title,reward:m.reward||5}).catch(function(){}); }
+  };
+
+  var _om=window.openMissionModal;
+  window.openMissionModal=function(){ if(typeof _om==='function')_om(); syncMissions(); };
+
+  // ---- 하원 버튼 + 카메라 ----
+  var style=document.createElement('style');
+  style.textContent='#hawonBtn{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(120px + env(safe-area-inset-bottom));z-index:14;border:none;border-radius:40px;padding:15px 24px;font-size:19px;font-weight:800;color:#fff;background:linear-gradient(135deg,#ff9a56,#ef7a2c);box-shadow:0 8px 22px rgba(239,122,44,.45);cursor:pointer}'+
+    '#fit.editing #hawonBtn{display:none}'+
+    '#hawonModal{position:fixed;inset:0;z-index:135;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:18px}'+
+    '#hawonModal.open{display:flex}'+
+    '#hawonModal .hbox{background:#fff6ec;border-radius:22px;padding:18px;max-width:560px;width:100%;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.3)}'+
+    '#hawonModal h3{margin:4px 0 12px;font-size:23px;color:#6a4a22}'+
+    '#hawonVid{width:100%;max-height:360px;object-fit:cover;border-radius:16px;background:#111;transform:scaleX(-1)}'+
+    '#hawonModal .hrow{display:flex;gap:10px;margin-top:14px}'+
+    '#hawonModal .hrow button{flex:1;border:none;border-radius:14px;padding:15px;font-size:18px;font-weight:800;cursor:pointer}'+
+    '.hw-cap{background:#ef8a3c;color:#fff}.hw-cancel{background:#e3d6c4;color:#6a4a22}'+
+    '#hawonMsg{font-size:18px;font-weight:700;color:#6a4a22;min-height:26px;margin:10px 0 2px}';
+  document.head.appendChild(style);
+
+  var btn=document.createElement('button'); btn.id='hawonBtn'; btn.textContent='🏠 하원했어요 📸';
+  var modal=document.createElement('div'); modal.id='hawonModal';
+  modal.innerHTML='<div class="hbox"><h3>🏠 하원 인증 📸</h3><video id="hawonVid" autoplay playsinline muted></video><div id="hawonMsg"></div><div class="hrow"><button class="hw-cancel" id="hawonCancel">취소</button><button class="hw-cap" id="hawonCap">📸 찍어서 보내기</button></div></div>';
+
+  function mount(){ if(document.getElementById('hawonBtn'))return; document.body.appendChild(btn); document.body.appendChild(modal);
+    btn.onclick=openHawon; document.getElementById('hawonCancel').onclick=closeHawon; document.getElementById('hawonCap').onclick=capture; }
+
+  var stream=null;
+  function openHawon(){
+    modal.classList.add('open'); document.getElementById('hawonMsg').textContent=''; document.getElementById('hawonCap').style.display='';
+    var v=document.getElementById('hawonVid');
+    if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){
+      navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false}).then(function(s){stream=s;v.srcObject=s;}).catch(function(){ document.getElementById('hawonMsg').textContent='카메라를 쓸 수 없어요 😢'; });
+    } else { document.getElementById('hawonMsg').textContent='카메라를 쓸 수 없어요 😢'; }
+    applySettings();
+  }
+  function closeHawon(){ if(stream){stream.getTracks().forEach(function(t){t.stop();});stream=null;} modal.classList.remove('open'); }
+  function capture(){
+    var v=document.getElementById('hawonVid');
+    if(!v.videoWidth){ document.getElementById('hawonMsg').textContent='잠깐만요, 카메라 준비 중…'; return; }
+    var W=Math.min(720,v.videoWidth), H=Math.round(v.videoHeight*(W/v.videoWidth));
+    var c=document.createElement('canvas'); c.width=W; c.height=H;
+    var g=c.getContext('2d'); g.translate(W,0); g.scale(-1,1); g.drawImage(v,0,0,W,H);
+    var data=c.toDataURL('image/jpeg',0.7);
+    document.getElementById('hawonCap').style.display='none';
+    document.getElementById('hawonMsg').textContent='보내는 중… 📨';
+    hubPhoto(data,'').then(function(){
+      document.getElementById('hawonMsg').textContent=greeting;
+      try{ if(window.ROOM&&ROOM.fx)ROOM.fx('🎉'); if(typeof say==='function')say('하원 완료! 엄마·아빠한테 알렸어요 📸',2600); }catch(e){}
+      setTimeout(closeHawon,2800);
+    }).catch(function(){ document.getElementById('hawonMsg').textContent='전송 실패 😢 인터넷 확인'; document.getElementById('hawonCap').style.display=''; });
+  }
+
+  function boot(){ mount(); syncMissions(); applySettings(); }
+  if(document.readyState!=='loading') setTimeout(boot,800); else window.addEventListener('DOMContentLoaded',function(){setTimeout(boot,800);});
+  setInterval(syncMissions,300000);
+})();</script>
 </body>
 </html>
