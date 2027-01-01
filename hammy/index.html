@@ -1364,6 +1364,7 @@
   function updateBtn(){
     if(location.hash&&location.hash.toLowerCase().indexOf('reset')>=0){ btn.style.display=''; return; } // 테스트: 공휴일·리셋 무시하고 항상 표시
     if(checkedInToday()){ btn.style.display='none'; return; }
+    var wd=new Date().getDay(); if(wd===0||wd===6){ btn.style.display='none'; return; } // 주말(토·일) 숨김
     isHolidayToday(function(isHol){ btn.style.display=(isHol||checkedInToday())?'none':''; });
   }
 
