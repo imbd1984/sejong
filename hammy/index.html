@@ -1268,18 +1268,21 @@
     s.src=HUB_API+'?'+qs; document.body.appendChild(s);
   });}
 
-  function hubPhoto(dataUrl,note){ return new Promise(function(resolve,reject){
+  function hubPhoto(dataUrl,note){ return new Promise(function(resolve){
     var nm='hwf'+Date.now();
     var ifr=document.createElement('iframe'); ifr.name=nm; ifr.style.display='none';
     var f=document.createElement('form'); f.method='POST'; f.action=HUB_API; f.target=nm; f.style.display='none';
     function add(n,v){ var i=document.createElement('input'); i.type='hidden'; i.name=n; i.value=v; f.appendChild(i); }
     add('action','checkin'); add('secret',HUB_SECRET); add('note',note||''); add('photo',dataUrl);
     document.body.appendChild(ifr); document.body.appendChild(f);
-    var done=false;
-    function fin(ok){ if(done)return; done=true; (ok?resolve:reject)(); setTimeout(function(){try{f.parentNode&&f.parentNode.removeChild(f);ifr.parentNode&&ifr.parentNode.removeChild(ifr);}catch(e){}},1500); }
-    ifr.onload=function(){ fin(true); };
-    setTimeout(function(){ fin(true); }, 9000);
-    try{ f.submit(); }catch(e){ fin(false); }
+    var resolved=false, cleaned=false, submittedAt=0;
+    function ok(){ if(!resolved){resolved=true;resolve();} }
+    function cleanup(){ if(cleaned)return; cleaned=true; try{f.parentNode&&f.parentNode.removeChild(f);ifr.parentNode&&ifr.parentNode.removeChild(ifr);}catch(e){} }
+    ifr.addEventListener('load',function(){ if(submittedAt&&Date.now()-submittedAt<150)return; ok(); setTimeout(cleanup,800); }); // 전송 응답이 오면 완료
+    setTimeout(ok, 8000);          // 응답을 못 읽어도 전송은 됨 (UI용)
+    setTimeout(cleanup, 25000);    // 업로드가 충분히 끝난 뒤에만 정리 (중간에 안 끊기게)
+    submittedAt=Date.now();
+    try{ f.submit(); }catch(e){ ok(); setTimeout(cleanup,800); }
   });}
 
   var greeting='오늘도 고생 많았어, 봄아! 🐹';
