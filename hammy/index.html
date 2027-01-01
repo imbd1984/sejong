@@ -892,12 +892,10 @@
     document.getElementById('petNameTag').textContent=state.petName||form.name;
     document.getElementById('petFormTag').textContent=state.petName?form.name:'';
     ROOM.setForm(form.id);
-    const needs=[];
-    if(state.hunger<50) needs.push('🍚 배고파요');
-    if(state.happiness<50) needs.push('🎮 놀고 싶어요');
-    if(state.cleanliness<60||state.poops>0) needs.push('🧹 청소가 필요해요');
+    const mTotal=state.missions.length, mDone=state.missions.filter(m=>m.done).length;
+    const mPct=mTotal?Math.round(mDone/mTotal*100):0;
     const nr=document.getElementById('needRow');
-    nr.innerHTML = needs.length ? needs.map(n=>`<span class="need-chip">${n}</span>`).join('') : `<span class="need-chip ok">😊 기분 좋아요</span>`;
+    nr.innerHTML = `<div style="width:100%;background:rgba(255,255,255,.80);border:3px solid var(--border);border-radius:22px;padding:12px 16px;box-shadow:var(--shadow)"><div style="display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:30px;margin-bottom:9px"><span>🎯 오늘의 미션</span><span style="color:#ef8a3c">${mTotal?mDone+'/'+mTotal:'준비 중'}${mTotal&&mDone===mTotal?' 🎉':''}</span></div><div style="height:22px;background:#eadfce;border-radius:12px;overflow:hidden"><div style="height:100%;width:${mPct}%;background:linear-gradient(90deg,#ffcf8a,#ef8a3c);border-radius:12px;transition:width .45s"></div></div></div>`;
     ROOM.updatePoops();
     const left=state.missions.length-state.missions.filter(m=>m.done).length;
     const mDot=document.getElementById('missionDot'); mDot.style.display=left>0?'':'none'; mDot.textContent=left;
