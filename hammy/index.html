@@ -1246,7 +1246,7 @@
 })();
 </script>
 
-<script id="KIOSK-MODE">(function(){try{var p=new URLSearchParams(location.search);if(p.has("kiosk")){document.documentElement.classList.add("kiosk");function kill(){var g=document.querySelector(".gear");if(g)g.style.display="none";}document.addEventListener("DOMContentLoaded",kill);kill();window.openParentModal=function(){};}}catch(e){}})();</script>
+<script id="KIOSK-MODE">(function(){try{var p=new URLSearchParams(location.search);if(!p.has("admin")){document.documentElement.classList.add("kiosk");function kill(){var g=document.querySelector(".gear");if(g)g.style.display="none";}document.addEventListener("DOMContentLoaded",kill);kill();window.openParentModal=function(){};}}catch(e){}})();</script>
 <style>.kiosk .gear{display:none!important}</style>
 <script id="HUB-INTEGRATION">(function(){
   var HUB_API='https://script.google.com/macros/s/AKfycbzDj8vHp_QmHJbAQHz6ZiLV7KLJVNec9CjYX5-8Nw3QLkls89k5fDg4xFerBPrOHv8g/exec';
