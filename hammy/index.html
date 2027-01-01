@@ -1246,5 +1246,7 @@
 })();
 </script>
 
+<script id="KIOSK-MODE">(function(){try{var p=new URLSearchParams(location.search);if(p.has("kiosk")){document.documentElement.classList.add("kiosk");function kill(){var g=document.querySelector(".gear");if(g)g.style.display="none";}document.addEventListener("DOMContentLoaded",kill);kill();window.openParentModal=function(){};}}catch(e){}})();</script>
+<style>.kiosk .gear{display:none!important}</style>
 </body>
 </html>
