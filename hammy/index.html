@@ -1268,7 +1268,6 @@
     s.src=HUB_API+'?'+qs; document.body.appendChild(s);
   });}
 
-  // 큰 사진 전송: 숨은 form -> 숨은 iframe (CORS 없이 확실히 전송)
   function hubPhoto(dataUrl,note){ return new Promise(function(resolve,reject){
     var nm='hwf'+Date.now();
     var ifr=document.createElement('iframe'); ifr.name=nm; ifr.style.display='none';
@@ -1279,7 +1278,7 @@
     var done=false;
     function fin(ok){ if(done)return; done=true; (ok?resolve:reject)(); setTimeout(function(){try{f.parentNode&&f.parentNode.removeChild(f);ifr.parentNode&&ifr.parentNode.removeChild(ifr);}catch(e){}},1500); }
     ifr.onload=function(){ fin(true); };
-    setTimeout(function(){ fin(true); }, 9000); // 응답을 못 읽어도 전송은 됨
+    setTimeout(function(){ fin(true); }, 9000);
     try{ f.submit(); }catch(e){ fin(false); }
   });}
 
@@ -1325,54 +1324,84 @@
     '#hawonModal .hbox{background:#fff6ec;border-radius:22px;padding:18px;max-width:560px;width:100%;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.3)}'+
     '#hawonModal h3{margin:4px 0 12px;font-size:23px;color:#6a4a22}'+
     '#hawonVid{width:100%;max-height:360px;object-fit:cover;border-radius:16px;background:#111;transform:scaleX(-1)}'+
+    '#hawonShot{width:100%;max-height:360px;object-fit:contain;border-radius:16px;background:#111;display:none}'+
     '#hawonModal .hrow{display:flex;gap:10px;margin-top:14px}'+
     '#hawonModal .hrow button{flex:1;border:none;border-radius:14px;padding:15px;font-size:18px;font-weight:800;cursor:pointer}'+
-    '.hw-cap{background:#ef8a3c;color:#fff}.hw-cancel{background:#e3d6c4;color:#6a4a22}'+
+    '.hw-cap{background:#ef8a3c;color:#fff}.hw-cancel{background:#e3d6c4;color:#6a4a22}.hw-send{background:#7cc47f;color:#fff}.hw-retake{background:#e3d6c4;color:#6a4a22}'+
     '#hawonMsg{font-size:18px;font-weight:700;color:#6a4a22;min-height:26px;margin:10px 0 2px}';
   document.head.appendChild(style);
 
   var btn=document.createElement('button'); btn.id='hawonBtn'; btn.textContent='🏠 하원했어요 📸';
   var modal=document.createElement('div'); modal.id='hawonModal';
-  modal.innerHTML='<div class="hbox"><h3>🏠 하원 인증 📸</h3><video id="hawonVid" autoplay playsinline muted></video><div id="hawonMsg"></div><div class="hrow"><button class="hw-cancel" id="hawonCancel">취소</button><button class="hw-cap" id="hawonCap">📸 찍어서 보내기</button></div></div>';
+  modal.innerHTML='<div class="hbox"><h3>🏠 하원 인증 📸</h3>'+
+    '<video id="hawonVid" autoplay playsinline muted></video>'+
+    '<img id="hawonShot" alt="찍은 사진">'+
+    '<div id="hawonMsg"></div>'+
+    '<div class="hrow" id="hawonRow1"><button class="hw-cancel" id="hawonCancel">취소</button><button class="hw-cap" id="hawonCap">📸 찍기</button></div>'+
+    '<div class="hrow" id="hawonRow2" style="display:none"><button class="hw-retake" id="hawonRetake">🔄 다시 찍기</button><button class="hw-send" id="hawonSend">✅ 보내기</button></div>'+
+    '</div>';
 
+  var stream=null, shotData=null;
   function checkedInToday(){ var mm=meta(); return mm.checkinDate===hubToday(); }
   function showBtn(){ btn.style.display = checkedInToday()?'none':''; }
   function markCheckedIn(){ var mm=meta(); mm.checkinDate=hubToday(); saveMeta(mm); btn.style.display='none'; }
 
-  function mount(){ if(!document.getElementById('hawonBtn')){ document.body.appendChild(btn); document.body.appendChild(modal);
-      btn.onclick=openHawon; document.getElementById('hawonCancel').onclick=closeHawon; document.getElementById('hawonCap').onclick=capture; } showBtn(); }
+  function showLive(){ // 라이브 카메라 화면
+    document.getElementById('hawonVid').style.display='block';
+    document.getElementById('hawonShot').style.display='none';
+    document.getElementById('hawonRow1').style.display='flex';
+    document.getElementById('hawonRow2').style.display='none';
+    document.getElementById('hawonMsg').textContent='';
+  }
+  function showShot(){ // 찍은 사진 멈춰서 보여주기
+    document.getElementById('hawonVid').style.display='none';
+    document.getElementById('hawonShot').style.display='block';
+    document.getElementById('hawonRow1').style.display='none';
+    document.getElementById('hawonRow2').style.display='flex';
+  }
 
-  var stream=null;
   function openHawon(){
-    modal.classList.add('open'); document.getElementById('hawonMsg').textContent=''; document.getElementById('hawonCap').style.display='';
+    modal.classList.add('open'); shotData=null; showLive();
     var v=document.getElementById('hawonVid');
     if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){
       navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false}).then(function(s){stream=s;v.srcObject=s;}).catch(function(){ document.getElementById('hawonMsg').textContent='카메라를 쓸 수 없어요 😢'; });
     } else { document.getElementById('hawonMsg').textContent='카메라를 쓸 수 없어요 😢'; }
     applySettings();
   }
-  function closeHawon(){ if(stream){stream.getTracks().forEach(function(t){t.stop();});stream=null;} modal.classList.remove('open'); }
-  function capture(){
+  function stopCam(){ if(stream){stream.getTracks().forEach(function(t){t.stop();});stream=null;} }
+  function closeHawon(){ stopCam(); modal.classList.remove('open'); }
+
+  function takeShot(){ // 찍기: 프레임을 멈춰 이미지로
     var v=document.getElementById('hawonVid');
     if(!v.videoWidth){ document.getElementById('hawonMsg').textContent='잠깐만요, 카메라 준비 중…'; return; }
     var vw=v.videoWidth, vh=v.videoHeight;
-    var boxAR=(v.clientWidth&&v.clientHeight)?(v.clientWidth/v.clientHeight):(vw/vh); // 미리보기 박스 비율
-    var sx,sy,sw,sh; // 원본에서 가운데를 박스 비율대로 잘라냄 (cover와 동일)
+    var boxAR=(v.clientWidth&&v.clientHeight)?(v.clientWidth/v.clientHeight):(vw/vh);
+    var sx,sy,sw,sh;
     if(vw/vh>boxAR){ sh=vh; sw=Math.round(vh*boxAR); sx=Math.round((vw-sw)/2); sy=0; }
     else { sw=vw; sh=Math.round(vw/boxAR); sx=0; sy=Math.round((vh-sh)/2); }
     var W=Math.min(720,sw), H=Math.round(sh*(W/sw));
     var c=document.createElement('canvas'); c.width=W; c.height=H;
     var g=c.getContext('2d'); g.translate(W,0); g.scale(-1,1); g.drawImage(v, sx,sy,sw,sh, 0,0,W,H);
-    var data=c.toDataURL('image/jpeg',0.7);
-    document.getElementById('hawonCap').style.display='none';
-    document.getElementById('hawonMsg').textContent='보내는 중… 📨';
-    hubPhoto(data,'').then(function(){
-      document.getElementById('hawonMsg').textContent=greeting;
-      markCheckedIn();
-      try{ if(window.ROOM&&ROOM.fx)ROOM.fx('🎉'); if(typeof say==='function')say('하원 완료! 엄마·아빠한테 알렸어요 📸',2600); }catch(e){}
-      setTimeout(closeHawon,2800);
-    }).catch(function(){ document.getElementById('hawonMsg').textContent='전송 실패 😢 인터넷 확인'; document.getElementById('hawonCap').style.display=''; });
+    shotData=c.toDataURL('image/jpeg',0.7);
+    document.getElementById('hawonShot').src=shotData;
+    showShot();
   }
+  function retake(){ shotData=null; showLive(); }
+  function sendShot(){
+    if(!shotData){ showLive(); return; }
+    document.getElementById('hawonRow2').style.display='none';
+    document.getElementById('hawonMsg').textContent='보내는 중… 📨';
+    hubPhoto(shotData,'').then(function(){
+      document.getElementById('hawonMsg').textContent=greeting;
+      markCheckedIn(); stopCam();
+      try{ if(window.ROOM&&ROOM.fx)ROOM.fx('🎉'); if(typeof say==='function')say('하원 완료! 엄마·아빠한테 알렸어요 📸',2600); }catch(e){}
+      setTimeout(function(){ modal.classList.remove('open'); },2800);
+    }).catch(function(){ document.getElementById('hawonMsg').textContent='전송 실패 😢 인터넷 확인'; document.getElementById('hawonRow2').style.display='flex'; });
+  }
+
+  function mount(){ if(!document.getElementById('hawonBtn')){ document.body.appendChild(btn); document.body.appendChild(modal);
+      btn.onclick=openHawon; document.getElementById('hawonCancel').onclick=closeHawon;
+      document.getElementById('hawonCap').onclick=takeShot; document.getElementById('hawonRetake').onclick=retake; document.getElementById('hawonSend').onclick=sendShot; } showBtn(); }
 
   function boot(){ mount(); syncMissions(); applySettings(); }
   if(document.readyState!=='loading') setTimeout(boot,800); else window.addEventListener('DOMContentLoaded',function(){setTimeout(boot,800);});
