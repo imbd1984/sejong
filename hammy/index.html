@@ -1355,9 +1355,14 @@
   function capture(){
     var v=document.getElementById('hawonVid');
     if(!v.videoWidth){ document.getElementById('hawonMsg').textContent='잠깐만요, 카메라 준비 중…'; return; }
-    var W=Math.min(720,v.videoWidth), H=Math.round(v.videoHeight*(W/v.videoWidth));
+    var vw=v.videoWidth, vh=v.videoHeight;
+    var boxAR=(v.clientWidth&&v.clientHeight)?(v.clientWidth/v.clientHeight):(vw/vh); // 미리보기 박스 비율
+    var sx,sy,sw,sh; // 원본에서 가운데를 박스 비율대로 잘라냄 (cover와 동일)
+    if(vw/vh>boxAR){ sh=vh; sw=Math.round(vh*boxAR); sx=Math.round((vw-sw)/2); sy=0; }
+    else { sw=vw; sh=Math.round(vw/boxAR); sx=0; sy=Math.round((vh-sh)/2); }
+    var W=Math.min(720,sw), H=Math.round(sh*(W/sw));
     var c=document.createElement('canvas'); c.width=W; c.height=H;
-    var g=c.getContext('2d'); g.translate(W,0); g.scale(-1,1); g.drawImage(v,0,0,W,H);
+    var g=c.getContext('2d'); g.translate(W,0); g.scale(-1,1); g.drawImage(v, sx,sy,sw,sh, 0,0,W,H);
     var data=c.toDataURL('image/jpeg',0.7);
     document.getElementById('hawonCap').style.display='none';
     document.getElementById('hawonMsg').textContent='보내는 중… 📨';
