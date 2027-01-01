@@ -1209,7 +1209,7 @@
   var ENG=[["q","w","e","r","t","y","u","i","o","p"],["a","s","d","f","g","h","j","k","l"],["z","x","c","v","b","n","m"]];
   var SYM=[["1","2","3","4","5","6","7","8","9","0"],["/",":",".","-","_","@","?","=","&"],["(",")","+","%","#","!",",",";"]];
   var osk=document.createElement("div"); osk.id="osk";
-  osk.addEventListener("pointerdown",function(e){e.stopPropagation();},true);
+  osk.addEventListener("click",function(e){e.stopPropagation();});
   function K(label,cls,fn){ var b=document.createElement("div"); b.className="osk-k"+(cls?" "+cls:""); b.textContent=label; b.addEventListener("pointerdown",function(e){e.preventDefault();e.stopPropagation();fn(b);},{passive:false}); return b; }
   function row(){var r=document.createElement("div");r.className="osk-row";return r;}
   var shift=false;
