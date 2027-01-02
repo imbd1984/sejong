@@ -1332,14 +1332,11 @@
     '#hawonMsg{font-size:18px;font-weight:700;color:#6a4a22;min-height:26px;margin:10px 0 2px}';
   document.head.appendChild(style);
 
-  var btn=document.createElement('button'); btn.id='hawonBtn'; btn.textContent='🏠 하원했어요 📸';
+  var btn=document.createElement('button'); btn.id='hawonBtn'; btn.textContent='🏠 하원했어요';
   var modal=document.createElement('div'); modal.id='hawonModal';
-  modal.innerHTML='<div class="hbox"><h3>🏠 하원 인증 📸</h3>'+
-    '<video id="hawonVid" autoplay playsinline muted></video>'+
-    '<img id="hawonShot" alt="찍은 사진">'+
-    '<div id="hawonMsg"></div>'+
-    '<div class="hrow" id="hawonRow1"><button class="hw-cancel" id="hawonCancel">취소</button><button class="hw-cap" id="hawonCap">📸 찍기</button></div>'+
-    '<div class="hrow" id="hawonRow2" style="display:none"><button class="hw-retake" id="hawonRetake">🔄 다시 찍기</button><button class="hw-send" id="hawonSend">✅ 보내기</button></div>'+
+  modal.innerHTML='<div class="hbox"><h3>🏠 하원했어요?</h3>'+
+    '<div id="hawonMsg" style="margin:6px 0 4px">엄마·아빠한테 “봄이 하원했어요” 하고 알려줄게요!</div>'+
+    '<div class="hrow"><button class="hw-cancel" id="hawonCancel">아니요</button><button class="hw-send" id="hawonOk">✅ 네!</button></div>'+
     '</div>';
 
   var stream=null, shotData=null;
@@ -1383,12 +1380,20 @@
   }
 
   function openHawon(){
-    modal.classList.add('open'); shotData=null; showLive();
-    var v=document.getElementById('hawonVid');
-    if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){
-      navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false}).then(function(s){stream=s;v.srcObject=s;}).catch(function(){ document.getElementById('hawonMsg').textContent='카메라를 쓸 수 없어요 😢'; });
-    } else { document.getElementById('hawonMsg').textContent='카메라를 쓸 수 없어요 😢'; }
+    modal.classList.add('open');
+    var ok=document.getElementById('hawonOk'); if(ok)ok.disabled=false;
+    document.getElementById('hawonMsg').textContent='엄마·아빠한테 “봄이 하원했어요” 하고 알려줄게요!';
     applySettings();
+  }
+  function doCheckin(){
+    var ok=document.getElementById('hawonOk'); if(ok)ok.disabled=true;
+    document.getElementById('hawonMsg').textContent='알리는 중… 📨';
+    hubCall({action:'checkin',secret:HUB_SECRET,note:''}).then(function(r){
+      document.getElementById('hawonMsg').textContent=(r&&r.greeting)||greeting;
+      markCheckedIn();
+      try{ if(window.ROOM&&ROOM.fx)ROOM.fx('🎉'); if(typeof say==='function')say('하원 완료! 엄마·아빠한테 알렸어요 🏠',2600); }catch(e){}
+      setTimeout(function(){ modal.classList.remove('open'); if(ok)ok.disabled=false; },2600);
+    }).catch(function(){ document.getElementById('hawonMsg').textContent='전송 실패 😢 인터넷 확인'; if(ok)ok.disabled=false; });
   }
   function stopCam(){ if(stream){stream.getTracks().forEach(function(t){t.stop();});stream=null;} }
   function closeHawon(){ stopCam(); modal.classList.remove('open'); }
@@ -1423,7 +1428,7 @@
 
   function mount(){ if(!document.getElementById('hawonBtn')){ document.body.appendChild(btn); document.body.appendChild(modal);
       btn.onclick=openHawon; document.getElementById('hawonCancel').onclick=closeHawon;
-      document.getElementById('hawonCap').onclick=takeShot; document.getElementById('hawonRetake').onclick=retake; document.getElementById('hawonSend').onclick=sendShot; } updateBtn(); }
+      document.getElementById('hawonOk').onclick=doCheckin; } updateBtn(); }
 
   function boot(){
     try{ if(location.hash&&location.hash.toLowerCase().indexOf('reset')>=0){ var mm=meta(); delete mm.checkinDate; saveMeta(mm); } }catch(e){}
